@@ -6,6 +6,7 @@
 #import <UIKit/UIKit.h>
 #import "GameLauncher.h"
 #import "GameCubeControls.h"
+#include "../native/MultiplayerSettings.h"
 #include "port_platform.h"
 #include "port_ext.h"
 #include "port_presence.h"
@@ -15,6 +16,7 @@
 #include "os/crash.h"
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <unistd.h>
 
 extern void SMS_main(void);
@@ -147,7 +149,8 @@ static int RunGame(int, char**)
         SMSPresentGameLauncher();
         NSString* documents = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
         NSString* gameDirectory = [documents stringByAppendingPathComponent:@"Game"];
-        NSString* saves = [documents stringByAppendingPathComponent:@"Saves"];
+        NSString* saveDirectory = [NSString stringWithUTF8String:sms::multiplayerSaveDirectory(getenv("SMS_MULTIPLAYER"))];
+        NSString* saves = [documents stringByAppendingPathComponent:saveDirectory];
         [NSFileManager.defaultManager createDirectoryAtPath:gameDirectory withIntermediateDirectories:YES attributes:nil error:nil];
         [NSFileManager.defaultManager createDirectoryAtPath:saves withIntermediateDirectories:YES attributes:nil error:nil];
         NSString* log = [documents stringByAppendingPathComponent:@"game.log"];

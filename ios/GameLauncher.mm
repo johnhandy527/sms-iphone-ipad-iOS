@@ -2,6 +2,7 @@
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <QuartzCore/QuartzCore.h>
 #include "../native/DiscImage.h"
+#include "../native/MultiplayerSettings.h"
 #include <algorithm>
 #include <cstdlib>
 
@@ -36,8 +37,22 @@ static void RegisterSettings()
     [NSUserDefaults.standardUserDefaults registerDefaults:@{
         @"ios.resolution": @1, @"ios.widescreen": @NO, @"ios.frameRate": @60,
         @"ios.volume": @100, @"ios.touchControls": @YES, @"ios.touchOpacity": @0.55,
-        @"ios.invertX": @NO, @"ios.invertY": @NO, @"ios.skipIntro": @YES, @"ios.skipMovies": @YES
+        @"ios.invertX": @NO, @"ios.invertY": @NO, @"ios.skipIntro": @YES, @"ios.skipMovies": @YES,
+        @"ios.multiplayerMode": @0, @"ios.multiplayerName": @"", @"ios.multiplayerAddress": @"",
+        @"ios.multiplayerPort": @"24002"
     }];
+}
+
+static sms::MultiplayerSettings MultiplayerOptions()
+{
+    NSUserDefaults* defaults = NSUserDefaults.standardUserDefaults;
+    NSInteger mode = [defaults integerForKey:@"ios.multiplayerMode"];
+    sms::MultiplayerSettings options;
+    options.mode = mode == 1 ? sms::MultiplayerMode::Host : mode == 2 ? sms::MultiplayerMode::Join : sms::MultiplayerMode::Off;
+    options.name = ([defaults stringForKey:@"ios.multiplayerName"] ?: @"").UTF8String ?: "";
+    options.address = ([defaults stringForKey:@"ios.multiplayerAddress"] ?: @"").UTF8String ?: "";
+    options.port = ([defaults stringForKey:@"ios.multiplayerPort"] ?: @"").UTF8String ?: "";
+    return options;
 }
 
 void SMSApplyGameSettings(void)
@@ -58,6 +73,9 @@ void SMSApplyGameSettings(void)
         @"SMS_BUTTON_PROMPTS": @"gamecube", @"SMS_VSYNC": @"on"
     };
     for (NSString* key in environment) setenv(key.UTF8String, environment[key].UTF8String, 1);
+    const auto multiplayer = MultiplayerOptions();
+    if (sms::validateMultiplayer(multiplayer).empty()) sms::applyMultiplayer(multiplayer);
+    else sms::applyMultiplayer({});
     NSMutableDictionary* report = [environment mutableCopy];
     report[@"touchControls"] = [defaults boolForKey:@"ios.touchControls"] ? @"on" : @"off";
     report[@"touchOpacity"] = [@([defaults doubleForKey:@"ios.touchOpacity"]) stringValue];
@@ -76,27 +94,30 @@ void SMSApplyGameSettings(void)
     self.title = @"Settings";
     self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(done)];
 }
-- (void)done { [self dismissViewControllerAnimated:YES completion:nil]; }
-- (NSInteger)numberOfSectionsInTableView:(UITableView*)tableView { return 4; }
+- (void)done { [self.view endEditing:YES]; [self dismissViewControllerAnimated:YES completion:nil]; }
+- (NSInteger)numberOfSectionsInTableView:(UITableView*)tableView { return 5; }
 - (NSInteger)tableView:(UITableView*)tableView numberOfRowsInSection:(NSInteger)section
 {
-    return section == 0 ? 2 : section == 1 ? 5 : section == 2 ? 2 : 1;
+    return section == 0 ? 2 : section == 1 ? 5 : section == 2 ? 2 : section == 3 ? 1 : 4;
 }
 - (NSString*)tableView:(UITableView*)tableView titleForHeaderInSection:(NSInteger)section
 {
-    return @[@"Graphics", @"Gameplay", @"Controls", @"Audio"][section];
+    return @[@"Graphics", @"Gameplay", @"Controls", @"Audio", @"Multiplayer"][section];
 }
 - (NSString*)tableView:(UITableView*)tableView titleForFooterInSection:(NSInteger)section
 {
     return @[@"Higher sharpness needs more GPU memory. Metal rendering uses MoltenVK.",
         @"Changes apply when you choose Play. Quit and relaunch the app to return to the launcher.",
         @"GameCube layout: analog stick, C stick, D-pad, A/B/X/Y, L/R/Z and Start. Physical controllers use SDL mappings.",
-        @"Audio quality is still experimental on the simulator."][section];
+        @"Audio quality is still experimental on the simulator.",
+        @"Join with an IP address or PC invite code. Room codes aren't supported. Internet hosts must forward their UDP port. Both players need the same game build. Guests use separate saves."][section];
 }
 - (void)changed:(UIControl*)control
 {
     NSString* key = control.accessibilityIdentifier;
-    if ([control isKindOfClass:UISwitch.class]) {
+    if ([control isKindOfClass:UITextField.class]) {
+        [NSUserDefaults.standardUserDefaults setObject:((UITextField*)control).text ?: @"" forKey:key];
+    } else if ([control isKindOfClass:UISwitch.class]) {
         [NSUserDefaults.standardUserDefaults setBool:((UISwitch*)control).on forKey:key];
     } else if ([control isKindOfClass:UISlider.class]) {
         float value = ((UISlider*)control).value;
@@ -104,7 +125,8 @@ void SMSApplyGameSettings(void)
         else [NSUserDefaults.standardUserDefaults setDouble:value forKey:key];
     } else {
         NSInteger index = ((UISegmentedControl*)control).selectedSegmentIndex;
-        if ([key isEqualToString:@"ios.resolution"]) [NSUserDefaults.standardUserDefaults setInteger:index + 1 forKey:key];
+        if ([key isEqualToString:@"ios.multiplayerMode"]) [NSUserDefaults.standardUserDefaults setInteger:index forKey:key];
+        else if ([key isEqualToString:@"ios.resolution"]) [NSUserDefaults.standardUserDefaults setInteger:index + 1 forKey:key];
         else if ([key isEqualToString:@"ios.frameRate"]) [NSUserDefaults.standardUserDefaults setInteger:index == 0 ? 30 : 60 forKey:key];
         else [NSUserDefaults.standardUserDefaults setBool:index == 1 forKey:key];
     }
@@ -117,6 +139,34 @@ void SMSApplyGameSettings(void)
     NSString* title;
     NSString* key;
     NSArray* choices;
+    if (section == 4) {
+        title = @[@"Mode", @"Player name", @"Host address", @"UDP port"][row];
+        key = @[@"ios.multiplayerMode", @"ios.multiplayerName", @"ios.multiplayerAddress", @"ios.multiplayerPort"][row];
+        cell.textLabel.text = title;
+        cell.textLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightMedium];
+        UIControl* control;
+        if (row == 0) {
+            UISegmentedControl* segments = [[UISegmentedControl alloc] initWithItems:@[@"Off", @"Host", @"Join"]];
+            segments.selectedSegmentIndex = std::clamp<NSInteger>([NSUserDefaults.standardUserDefaults integerForKey:key], 0, 2);
+            segments.frame = CGRectMake(0, 0, 160, 32);
+            [segments addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged];
+            control = segments;
+        } else {
+            UITextField* field = [[UITextField alloc] initWithFrame:CGRectMake(0, 0, 165, 32)];
+            field.borderStyle = UITextBorderStyleRoundedRect;
+            field.text = [NSUserDefaults.standardUserDefaults stringForKey:key];
+            field.placeholder = row == 1 ? @"Optional" : row == 2 ? @"IP or invite code" : @"24002";
+            field.keyboardType = row == 3 ? UIKeyboardTypeNumberPad : UIKeyboardTypeASCIICapable;
+            field.autocorrectionType = UITextAutocorrectionTypeNo;
+            field.autocapitalizationType = UITextAutocapitalizationTypeNone;
+            [field addTarget:self action:@selector(changed:) forControlEvents:UIControlEventEditingChanged];
+            control = field;
+        }
+        control.accessibilityIdentifier = key;
+        control.accessibilityLabel = title;
+        cell.accessoryView = control;
+        return cell;
+    }
     if (section == 0) {
         title = row == 0 ? @"Picture sharpness" : @"Aspect ratio";
         key = row == 0 ? @"ios.resolution" : @"ios.widescreen";
@@ -269,6 +319,13 @@ void SMSApplyGameSettings(void)
     if (self.importing || self.readyToStart) return;
     try {
         sms::inspectDiscImage(SMSGameDiscURL().fileSystemRepresentation);
+        const std::string error = sms::validateMultiplayer(MultiplayerOptions());
+        if (!error.empty()) {
+            UIAlertController* alert = [UIAlertController alertControllerWithTitle:@"Multiplayer settings" message:[NSString stringWithUTF8String:error.c_str()] preferredStyle:UIAlertControllerStyleAlert];
+            [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+            [self presentViewController:alert animated:YES completion:nil];
+            return;
+        }
         SMSApplyGameSettings();
         self.readyToStart = YES;
     } catch (const std::exception&) {
@@ -339,7 +396,10 @@ void SMSPresentGameLauncher(void)
     [NSFileManager.defaultManager removeItemAtURL:ImportStagingURL() error:nil];
     if (const char* automated = getenv("SMS_IOS_AUTOLAUNCH")) {
         if (!strcmp(automated, "1")) {
-            try { sms::inspectDiscImage(SMSGameDiscURL().fileSystemRepresentation); SMSApplyGameSettings(); return; }
+            try {
+                sms::inspectDiscImage(SMSGameDiscURL().fileSystemRepresentation);
+                if (sms::validateMultiplayer(MultiplayerOptions()).empty()) { SMSApplyGameSettings(); return; }
+            }
             catch (const std::exception&) {}
         }
     }

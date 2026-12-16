@@ -32,6 +32,31 @@
     [game.buttons[@"Done"] tap];
 }
 
+- (void)testLauncherMultiplayerModeSurvivesRelaunch
+{
+    self.continueAfterFailure = NO;
+    XCUIApplication* game = [[XCUIApplication alloc] initWithBundleIdentifier:@"dev.chasem.sunshine.game"];
+    game.launchEnvironment = @{@"SMS_IOS_AUTOLAUNCH": @"0"};
+    [game launch];
+    XCTAssertTrue([game.buttons[@"launcher.settings"] waitForExistenceWithTimeout:20]);
+    [game.buttons[@"launcher.settings"] tap];
+    [game.tables.firstMatch swipeUp];
+    [game.tables.firstMatch swipeUp];
+    XCUIElement* mode = game.segmentedControls[@"ios.multiplayerMode"];
+    XCTAssertTrue([mode waitForExistenceWithTimeout:5]);
+    [mode.buttons[@"Host"] tap];
+    [game.buttons[@"Done"] tap];
+    [game terminate];
+    [game launch];
+    XCTAssertTrue([game.buttons[@"launcher.settings"] waitForExistenceWithTimeout:20]);
+    [game.buttons[@"launcher.settings"] tap];
+    [game.tables.firstMatch swipeUp];
+    [game.tables.firstMatch swipeUp];
+    XCTAssertTrue(mode.buttons[@"Host"].selected);
+    [mode.buttons[@"Off"] tap];
+    [game.buttons[@"Done"] tap];
+}
+
 - (void)testLauncherSettingsAndPlay
 {
     self.continueAfterFailure = NO;

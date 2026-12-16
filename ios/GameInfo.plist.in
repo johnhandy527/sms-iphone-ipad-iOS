@@ -18,6 +18,7 @@
   <key>UIStatusBarHidden</key><true/>
   <key>UILaunchScreen</key><dict/>
   <key>UIFileSharingEnabled</key><true/>
+  <key>NSLocalNetworkUsageDescription</key><string>Connect with other players on your local network.</string>
   <key>LSSupportsOpeningDocumentsInPlace</key><true/>
   <key>UISupportedInterfaceOrientations</key>
   <array><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
