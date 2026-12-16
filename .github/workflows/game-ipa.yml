@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   game-ipa:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -21,9 +21,13 @@ jobs:
         run: |
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-path
+          if ! brew list --versions llvm@18 >/dev/null; then
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install llvm@18
+          fi
           llvm_bin="$(brew --prefix llvm@18)/bin"
           test -x "$llvm_bin/clang"
           test -x "$llvm_bin/llvm-objcopy"
+          test -x "$llvm_bin/llvm-config"
           echo "SMS_LLVM_BIN=$llvm_bin" >> "$GITHUB_ENV"
           cmake --version
           ninja --version
