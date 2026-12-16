@@ -21,10 +21,10 @@ jobs:
         run: |
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-path
-          if ! brew list --versions llvm@18 >/dev/null; then
-            HOMEBREW_NO_AUTO_UPDATE=1 brew install llvm@18
+          if ! brew list --versions llvm@20 >/dev/null; then
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install llvm@20
           fi
-          llvm_bin="$(brew --prefix llvm@18)/bin"
+          llvm_bin="$(brew --prefix llvm@20)/bin"
           test -x "$llvm_bin/clang"
           test -x "$llvm_bin/llvm-objcopy"
           test -x "$llvm_bin/llvm-config"
