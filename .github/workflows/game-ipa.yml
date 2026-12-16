@@ -31,11 +31,27 @@ jobs:
           echo "SMS_LLVM_BIN=$llvm_bin" >> "$GITHUB_ENV"
           cmake --version
           ninja --version
+      - name: Test room relay with the PC launcher
+        run: |
+          git clone --filter=blob:none --no-checkout https://github.com/chasem-dev/sms-launcher.git "$RUNNER_TEMP/sms-launcher"
+          git -C "$RUNNER_TEMP/sms-launcher" checkout --detach a5dfaa8ea3d5ed7c91718a05a2a35e4e7d776b85
+          npm install --prefix "$RUNNER_TEMP/room-test" --no-save --ignore-scripts ws@8.18.3
+          xcrun clang++ -std=c++17 -fobjc-arc -DSMS_ROOM_RELAY_TESTING ios/RoomRelay.mm tests/room_relay_client.mm \
+            -framework Foundation -o "$RUNNER_TEMP/room-relay-test"
+          SMS_TEST_WS_MODULE="$RUNNER_TEMP/room-test/node_modules/ws" \
+            SMS_TEST_LAUNCHER="$RUNNER_TEMP/sms-launcher" \
+            SMS_TEST_ROOM_CLIENT="$RUNNER_TEMP/room-relay-test" node tests/room_relay_integration.js
       - name: Prepare pinned engine and submodules
         run: |
           git clone --filter=blob:none --no-checkout https://github.com/chasem-dev/sms-pc-port.git "$RUNNER_TEMP/sms-pc-port"
           git -C "$RUNNER_TEMP/sms-pc-port" checkout --detach "$(python3 -c 'import json; print(json.load(open("engine.lock.json"))["commit"])')"
           git -C "$RUNNER_TEMP/sms-pc-port" submodule update --init --recursive
+      - name: Test engine multiplayer networking
+        run: |
+          mkdir -p "$RUNNER_TEMP/network-test/ext/multiplayer"
+          cp -R "$RUNNER_TEMP/sms-pc-port/ext/multiplayer/net" "$RUNNER_TEMP/network-test/ext/multiplayer/net"
+          patch -d "$RUNNER_TEMP/network-test" -p1 < patches/engine-network-test-ios.patch
+          make -C "$RUNNER_TEMP/network-test/ext/multiplayer/net/tests" WORK="$RUNNER_TEMP/network-build" run
       - name: Download verified MoltenVK iOS archive
         run: |
           curl --fail --location --retry 3 --silent --show-error -o "$RUNNER_TEMP/MoltenVK-ios.tar" https://github.com/KhronosGroup/MoltenVK/releases/download/v1.2.9/MoltenVK-ios.tar

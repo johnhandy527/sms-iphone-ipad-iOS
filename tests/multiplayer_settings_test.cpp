@@ -54,7 +54,10 @@ int main()
     options.address = "SC07-2AJX-R828";
     check(!validateMultiplayer(options).empty(), "Invite with a bad checksum was accepted");
     options.address = "KQ7-M2D";
-    check(!validateMultiplayer(options).empty(), "Unsupported PC room code was accepted");
+    check(validateMultiplayer(options).empty(), "PC room code was rejected");
+    check(multiplayerRoomCode(" kq7 m2d ") == "KQ7M2D", "PC room code normalization failed");
+    check(multiplayerRoomCode("KO7ML2") == "K07M12", "PC room code aliases failed");
+    check(multiplayerRoomCode("KQ7-M2U").empty(), "Invalid PC room code was accepted");
     for (const char* address : {"", "example.org:", "host:65536", "[::1", "[::1]junk", "host name"}) {
         options.address = address;
         check(!validateMultiplayer(options).empty(), "Invalid host address was accepted");

@@ -1,0 +1,179 @@
+--- a/ext/multiplayer/net/tests/mp_net_test.cc
++++ b/ext/multiplayer/net/tests/mp_net_test.cc
+@@ -16,6 +16,7 @@
+ 
+ #include <chrono>
+ #include <signal.h>
++#include <spawn.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
+@@ -305,20 +306,32 @@
+ 	fprintf(stderr, "[probe] a short probe and a CONNECT without the cookie get nothing more\n");
+ }
+ 
+-static pid_t spawn(int (*fn)(int, bool), int index, bool linger)
+-{
+-	pid_t pid = fork();
+-	if (pid == 0)
+-		_exit(fn(index, linger));
+-	return pid;
++extern char** environ;
++static const char* g_executable;
++
++// Never use a copied multiplayer session after fork: its worker thread and
++// locks belong to the parent. Spawn a fresh process for every client.
++static pid_t spawnChild(const char* mode, const char* first = "", const char* second = "")
++{
++    char port[16];
++    snprintf(port, sizeof port, "%d", g_port);
++    char* args[] = {const_cast<char*>(g_executable), const_cast<char*>("--child"), port,
++                    const_cast<char*>(mode), const_cast<char*>(first), const_cast<char*>(second), nullptr};
++    pid_t pid = -1;
++    CHECK(posix_spawn(&pid, g_executable, nullptr, nullptr, args, environ) == 0);
++    return pid;
++}
++
++static pid_t spawn(int (*)(int, bool), int index, bool linger)
++{
++    char number[16];
++    snprintf(number, sizeof number, "%d", index);
++    return spawnChild("client", number, linger ? "1" : "0");
+ }
+ 
+ static pid_t spawnRefused(const char* build, const char* expect)
+ {
+-	pid_t pid = fork();
+-	if (pid == 0)
+-		_exit(refused(build, expect));
+-	return pid;
++    return spawnChild("refused", build, expect);
+ }
+ 
+ static bool exitedOk(pid_t pid)
+@@ -369,8 +382,62 @@
+ 	fprintf(stderr, "[versions] ok\n");
+ }
+ 
+-int main()
++static int leaverChild()
++{
++		MpConfig c = config(MP_ROLE_CLIENT, "leaver");
++		CHECK(mp_start(&c) == 0);
++		CHECK(pump(5, [](MpEvent*) { return mp_link() == MP_LINK_CONNECTED; }));
++		mp_leave("Left on purpose.");
++		CHECK(mp_link() == MP_LINK_FAILED);
++		CHECK(pump(1, [](MpEvent* ev) { return ev && ev->type == MP_EV_FAILED; }));
++		char why[256];
++		mp_link_message(why, sizeof why);
++		CHECK(!strcmp(why, "Left on purpose."));
++		sleepMs(500);
++		mp_stop(); // no second goodbye after the first
++		return 0;
++}
++
++static int stayerChild()
++{
++		MpConfig c = config(MP_ROLE_CLIENT, "stayer");
++		CHECK(mp_start(&c) == 0);
++		CHECK(pump(5, [](MpEvent*) { return mp_link() == MP_LINK_CONNECTED; }));
++		CHECK(mp_send(0, 7, "", 0) == 0); // ready
++		double start = now();
++		CHECK(pump(5, [](MpEvent* ev) { return ev && ev->type == MP_EV_FAILED; }));
++		char why[256];
++		mp_link_message(why, sizeof why);
++		fprintf(stderr, "[stayer] after %.2f s: %s\n", now() - start, why);
++		CHECK(strstr(why, "closed") && now() - start < 1.5); // the timeout is 2 s
++		return 0;
++}
++
++static int lonelyChild()
++{
++		MpConfig c = config(MP_ROLE_CLIENT, "lonely");
++		CHECK(mp_start(&c) == 0);
++		CHECK(pump(15, [](MpEvent*) { return mp_link() == MP_LINK_FAILED; }));
++		char msg[256];
++		mp_link_message(msg, sizeof msg);
++		fprintf(stderr, "[lonely] %s\n", msg);
++		CHECK(strstr(msg, "No game answered"));
++		return 0;
++}
++
++int main(int argc, char** argv)
+ {
++    g_executable = argv[0];
++    if (argc == 6 && !strcmp(argv[1], "--child")) {
++        alarm(90);
++        g_port = atoi(argv[2]);
++        if (!strcmp(argv[3], "client")) return client(atoi(argv[4]), !strcmp(argv[5], "1"));
++        if (!strcmp(argv[3], "refused")) return refused(argv[4], argv[5]);
++        if (!strcmp(argv[3], "leaver")) return leaverChild();
++        if (!strcmp(argv[3], "stayer")) return stayerChild();
++        if (!strcmp(argv[3], "lonely")) return lonelyChild();
++        return 2;
++    }
+ 	alarm(180); // a failed check in a child must not leave the host waiting forever
+ 	versionTests();
+ 	srand((unsigned)time(nullptr) ^ (unsigned)getpid());
+@@ -483,21 +550,7 @@
+ 	h.dropRate = 0;
+ 	h.port     = (uint16_t)g_port;
+ 	CHECK(mp_start(&h) == 0);
+-	pid_t leaver = fork();
+-	if (leaver == 0) {
+-		MpConfig c = config(MP_ROLE_CLIENT, "leaver");
+-		CHECK(mp_start(&c) == 0);
+-		CHECK(pump(5, [](MpEvent*) { return mp_link() == MP_LINK_CONNECTED; }));
+-		mp_leave("Left on purpose.");
+-		CHECK(mp_link() == MP_LINK_FAILED);
+-		CHECK(pump(1, [](MpEvent* ev) { return ev && ev->type == MP_EV_FAILED; }));
+-		char why[256];
+-		mp_link_message(why, sizeof why);
+-		CHECK(!strcmp(why, "Left on purpose."));
+-		sleepMs(500);
+-		mp_stop(); // no second goodbye after the first
+-		_exit(0);
+-	}
++	pid_t leaver = spawnChild("leaver");
+ 	double joinedAt = 0;
+ 	CHECK(pump(5, [&](MpEvent* ev) {
+ 		if (ev && ev->type == MP_EV_PLAYER_JOINED)
+@@ -507,36 +560,13 @@
+ 	fprintf(stderr, "[host] a client that left was gone %.2f s after joining\n", now() - joinedAt);
+ 	CHECK(joinedAt > 0 && now() - joinedAt < 1.0);
+ 	CHECK(exitedOk(leaver));
+-	pid_t stayer = fork();
+-	if (stayer == 0) {
+-		MpConfig c = config(MP_ROLE_CLIENT, "stayer");
+-		CHECK(mp_start(&c) == 0);
+-		CHECK(pump(5, [](MpEvent*) { return mp_link() == MP_LINK_CONNECTED; }));
+-		CHECK(mp_send(0, 7, "", 0) == 0); // ready
+-		double start = now();
+-		CHECK(pump(5, [](MpEvent* ev) { return ev && ev->type == MP_EV_FAILED; }));
+-		char why[256];
+-		mp_link_message(why, sizeof why);
+-		fprintf(stderr, "[stayer] after %.2f s: %s\n", now() - start, why);
+-		CHECK(strstr(why, "closed") && now() - start < 1.5); // the timeout is 2 s
+-		_exit(0);
+-	}
++	pid_t stayer = spawnChild("stayer");
+ 	CHECK(pump(5, [](MpEvent* ev) { return ev && ev->type == MP_EV_MESSAGE && ev->kind == 7; }));
+ 	mp_stop();
+ 	CHECK(exitedOk(stayer));
+ 
+ 	// a client with nobody to join gives up with a message
+-	pid_t pid = fork();
+-	if (pid == 0) {
+-		MpConfig c = config(MP_ROLE_CLIENT, "lonely");
+-		CHECK(mp_start(&c) == 0);
+-		CHECK(pump(15, [](MpEvent*) { return mp_link() == MP_LINK_FAILED; }));
+-		char msg[256];
+-		mp_link_message(msg, sizeof msg);
+-		fprintf(stderr, "[lonely] %s\n", msg);
+-		CHECK(strstr(msg, "No game answered"));
+-		_exit(0);
+-	}
++	pid_t pid = spawnChild("lonely");
+ 	CHECK(exitedOk(pid));
+ 	// bad settings are reported, not guessed at
+ 	setenv("SMS_MULTIPLAYER", "join", 1);

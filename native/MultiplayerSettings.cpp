@@ -38,17 +38,6 @@ int decodeInvite(const std::string& address, std::string& result)
     return 1;
 }
 
-bool isRoomCode(const std::string& address)
-{
-    if (address.size() != 7 || address[3] != '-') return false;
-    for (size_t i = 0; i < address.size(); ++i) {
-        if (i == 3) continue;
-        const char c = address[i];
-        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'))) return false;
-    }
-    return true;
-}
-
 bool validPort(const std::string& port)
 {
     if (port.empty() || port.size() > 5) return false;
@@ -79,6 +68,24 @@ bool validAddress(const std::string& address)
 }
 } // namespace
 
+std::string multiplayerRoomCode(const std::string& address)
+{
+    size_t start = address.find_first_not_of(" \t\r\n");
+    if (start == std::string::npos) return {};
+    size_t end = address.find_last_not_of(" \t\r\n");
+    std::string text = address.substr(start, end - start + 1);
+    if (text.size() == 7 && (text[3] == '-' || text[3] == ' ')) text.erase(3, 1);
+    if (text.size() != 6) return {};
+    const std::string alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+    for (char& c : text) {
+        if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
+        if (c == 'I' || c == 'L') c = '1';
+        if (c == 'O') c = '0';
+        if (alphabet.find(c) == std::string::npos) return {};
+    }
+    return text;
+}
+
 std::string validateMultiplayer(const MultiplayerSettings& settings)
 {
     if (settings.mode == MultiplayerMode::Off) return {};
@@ -90,7 +97,7 @@ std::string validateMultiplayer(const MultiplayerSettings& settings)
     if (!validPort(settings.port)) return "Enter a UDP port from 1 to 65535.";
     if (settings.mode == MultiplayerMode::Join) {
         std::string decoded;
-        if (isRoomCode(settings.address)) return "Room codes need the PC launcher's relay. Enter the host's IP address or 12-character invite code.";
+        if (!multiplayerRoomCode(settings.address).empty()) return {};
         const int invite = decodeInvite(settings.address, decoded);
         if (invite < 0) return "That invite code is invalid. Check it with the host.";
         if (!invite && !validAddress(settings.address))

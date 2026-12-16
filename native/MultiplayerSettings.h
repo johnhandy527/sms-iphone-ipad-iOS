@@ -15,6 +15,8 @@ struct MultiplayerSettings {
 
 // Empty means the options are suitable for the pinned multiplayer engine.
 std::string validateMultiplayer(const MultiplayerSettings& settings);
+// Returns the canonical six-character PC launcher room code, or an empty string.
+std::string multiplayerRoomCode(const std::string& address);
 void applyMultiplayer(const MultiplayerSettings& settings);
 const char* multiplayerSaveDirectory(const char* mode);
 

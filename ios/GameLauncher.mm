@@ -1,4 +1,5 @@
 #import "GameLauncher.h"
+#import "RoomRelay.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <QuartzCore/QuartzCore.h>
 #include "../native/DiscImage.h"
@@ -110,7 +111,7 @@ void SMSApplyGameSettings(void)
         @"Changes apply when you choose Play. Quit and relaunch the app to return to the launcher.",
         @"GameCube layout: analog stick, C stick, D-pad, A/B/X/Y, L/R/Z and Start. Physical controllers use SDL mappings.",
         @"Audio quality is still experimental on the simulator.",
-        @"Join with an IP address or PC invite code. Room codes aren't supported. Internet hosts must forward their UDP port. Both players need the same game build. Guests use separate saves."][section];
+        @"Join a PC room code, IP address or invite code. Room codes use a relay. iOS hosts need a reachable UDP port. Both players need the same game build. Guests use separate saves."][section];
 }
 - (void)changed:(UIControl*)control
 {
@@ -155,7 +156,7 @@ void SMSApplyGameSettings(void)
             UITextField* field = [[UITextField alloc] initWithFrame:CGRectMake(0, 0, 165, 32)];
             field.borderStyle = UITextBorderStyleRoundedRect;
             field.text = [NSUserDefaults.standardUserDefaults stringForKey:key];
-            field.placeholder = row == 1 ? @"Optional" : row == 2 ? @"IP or invite code" : @"24002";
+            field.placeholder = row == 1 ? @"Optional" : row == 2 ? @"Room, IP or invite" : @"24002";
             field.keyboardType = row == 3 ? UIKeyboardTypeNumberPad : UIKeyboardTypeASCIICapable;
             field.autocorrectionType = UITextAutocorrectionTypeNo;
             field.autocapitalizationType = UITextAutocapitalizationTypeNone;
@@ -216,6 +217,7 @@ void SMSApplyGameSettings(void)
 @interface SMSGameLauncher : UIViewController <UIDocumentPickerDelegate>
 @property(nonatomic) BOOL readyToStart;
 @property(nonatomic) BOOL importing;
+@property(nonatomic) BOOL connectingRoom;
 @property(nonatomic, strong) UILabel* status;
 @property(nonatomic, strong) UIButton* play;
 @property(nonatomic, strong) UIButton* settings;
@@ -316,14 +318,39 @@ void SMSApplyGameSettings(void)
 }
 - (void)startGame
 {
-    if (self.importing || self.readyToStart) return;
+    if (self.importing || self.connectingRoom || self.readyToStart) return;
     try {
         sms::inspectDiscImage(SMSGameDiscURL().fileSystemRepresentation);
-        const std::string error = sms::validateMultiplayer(MultiplayerOptions());
+        const auto options = MultiplayerOptions();
+        const std::string error = sms::validateMultiplayer(options);
         if (!error.empty()) {
             UIAlertController* alert = [UIAlertController alertControllerWithTitle:@"Multiplayer settings" message:[NSString stringWithUTF8String:error.c_str()] preferredStyle:UIAlertControllerStyleAlert];
             [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
             [self presentViewController:alert animated:YES completion:nil];
+            return;
+        }
+        const std::string room = options.mode == sms::MultiplayerMode::Join ? sms::multiplayerRoomCode(options.address) : "";
+        if (!room.empty()) {
+            self.connectingRoom = YES;
+            self.play.enabled = self.settings.enabled = self.importButton.enabled = NO;
+            self.status.text = @"Connecting to the room…";
+            NSString* code = [NSString stringWithUTF8String:room.c_str()];
+            NSString* name = [NSString stringWithUTF8String:options.name.c_str()];
+            SMSJoinRoom(code, name, ^(uint16_t port, NSString* failure) {
+                self.connectingRoom = NO;
+                self.settings.enabled = self.importButton.enabled = YES;
+                if (failure) {
+                    [self refresh];
+                    UIAlertController* alert = [UIAlertController alertControllerWithTitle:@"Could not join room" message:failure preferredStyle:UIAlertControllerStyleAlert];
+                    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+                    [self presentViewController:alert animated:YES completion:nil];
+                    return;
+                }
+                SMSApplyGameSettings();
+                NSString* address = [NSString stringWithFormat:@"127.0.0.1:%u", (unsigned)port];
+                setenv("SMS_MULTIPLAYER_ADDRESS", address.UTF8String, 1);
+                self.readyToStart = YES;
+            });
             return;
         }
         SMSApplyGameSettings();
@@ -398,7 +425,11 @@ void SMSPresentGameLauncher(void)
         if (!strcmp(automated, "1")) {
             try {
                 sms::inspectDiscImage(SMSGameDiscURL().fileSystemRepresentation);
-                if (sms::validateMultiplayer(MultiplayerOptions()).empty()) { SMSApplyGameSettings(); return; }
+                const auto options = MultiplayerOptions();
+                if (sms::validateMultiplayer(options).empty() &&
+                    (options.mode != sms::MultiplayerMode::Join || sms::multiplayerRoomCode(options.address).empty())) {
+                    SMSApplyGameSettings(); return;
+                }
             }
             catch (const std::exception&) {}
         }

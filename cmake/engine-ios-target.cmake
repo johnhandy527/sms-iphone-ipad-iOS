@@ -9,9 +9,10 @@ list(REMOVE_ITEM _sms_sources "${SMS_PORT_SRC}/port_main.cpp")
 set_property(TARGET sms PROPERTY SOURCES "${_sms_sources}")
 target_sources(sms PRIVATE "${SMS_IOS_GAME_MAIN}")
 get_filename_component(_sms_ios_directory "${SMS_IOS_GAME_MAIN}" DIRECTORY)
-target_sources(sms PRIVATE "${_sms_ios_directory}/GameLauncher.mm" "${_sms_ios_directory}/../native/DiscImage.cpp"
+target_sources(sms PRIVATE "${_sms_ios_directory}/GameLauncher.mm" "${_sms_ios_directory}/RoomRelay.mm" "${_sms_ios_directory}/../native/DiscImage.cpp"
   "${_sms_ios_directory}/../native/MultiplayerSettings.cpp")
 set_source_files_properties("${_sms_ios_directory}/GameLauncher.mm" PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+set_source_files_properties("${_sms_ios_directory}/RoomRelay.mm" PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 target_sources(sms PRIVATE "${_sms_ios_directory}/GameCubeControls.mm")
 set_source_files_properties("${_sms_ios_directory}/GameCubeControls.mm" PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 file(GLOB _sms_control_images CONFIGURE_DEPENDS "${_sms_ios_directory}/Controls/*.png")
