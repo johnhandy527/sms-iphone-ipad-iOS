@@ -74,6 +74,7 @@ class LocalPackageTests(unittest.TestCase):
     def test_optional_icon_is_staged_and_reported(self):
         artwork = self.root / "artwork.png"
         artwork.write_bytes(b"synthetic artwork")
+        (self.app / "Assets.car").write_bytes(b"default catalog")
 
         def compile_fixture(source, staged, temporary):
             self.assertEqual(source, artwork.resolve())
@@ -85,7 +86,9 @@ class LocalPackageTests(unittest.TestCase):
         with patch.object(MODULE, "compile_icon", side_effect=compile_fixture) as compiler:
             MODULE.package_local(self.app, self.disc, self.output, artwork)
         compiler.assert_called_once()
-        self.assertFalse((self.app / "Assets.car").exists())
+        self.assertEqual((self.app / "Assets.car").read_bytes(), b"default catalog")
+        with zipfile.ZipFile(self.output) as archive:
+            self.assertEqual(archive.read("Payload/SunshineGame.app/Assets.car"), b"synthetic compiled catalog")
         report = json.loads(self.output.with_suffix(".json").read_text())
         self.assertEqual(report["appIcon"]["name"], "AppIcon")
         self.assertEqual(report["appIcon"]["devices"], ["iphone", "ipad"])

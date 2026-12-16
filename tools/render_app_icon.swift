@@ -1,8 +1,9 @@
 import AppKit
 
-guard CommandLine.arguments.count == 3,
+guard (CommandLine.arguments.count == 3 ||
+       (CommandLine.arguments.count == 4 && CommandLine.arguments[3] == "--full-bleed")),
       let artwork = NSImage(contentsOfFile: CommandLine.arguments[1]) else {
-    fatalError("Usage: render_app_icon.swift SOURCE_IMAGE OUTPUT_DIRECTORY")
+    fatalError("Usage: render_app_icon.swift SOURCE_IMAGE OUTPUT_DIRECTORY [--full-bleed]")
 }
 let destination = URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true)
 for pixels in [20, 29, 40, 58, 60, 76, 80, 87, 120, 152, 167, 180, 1024] {
@@ -18,7 +19,8 @@ for pixels in [20, 29, 40, 58, 60, 76, 80, 87, 120, 152, 167, 180, 1024] {
     let side = CGFloat(pixels)
     NSColor(srgbRed: 0.025, green: 0.35, blue: 0.58, alpha: 1).setFill()
     NSRect(x: 0, y: 0, width: side, height: side).fill()
-    let scale = side * 0.88 / max(artwork.size.width, artwork.size.height)
+    let inset: CGFloat = CommandLine.arguments.count == 4 ? 1.0 : 0.88
+    let scale = side * inset / max(artwork.size.width, artwork.size.height)
     let width = artwork.size.width * scale
     let height = artwork.size.height * scale
     artwork.draw(in: NSRect(x: (side - width) / 2, y: (side - height) / 2,

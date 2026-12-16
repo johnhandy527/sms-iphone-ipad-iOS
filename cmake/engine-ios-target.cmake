@@ -52,11 +52,21 @@ target_link_libraries(sms PRIVATE SDL2::SDL2 "${SMS_IOS_MOLTENVK}"
   "-framework IOKit" "-framework Foundation" "-framework UIKit" "-framework UniformTypeIdentifiers")
 if(CMAKE_OSX_SYSROOT MATCHES "[Ss]imulator")
   set(SMS_IOS_SUPPORTED_PLATFORM "iPhoneSimulator")
+  set(_sms_icon_platform "iphonesimulator")
 else()
   set(SMS_IOS_SUPPORTED_PLATFORM "iPhoneOS")
+  set(_sms_icon_platform "iphoneos")
 endif()
 set_target_properties(sms PROPERTIES MACOSX_BUNDLE TRUE OUTPUT_NAME SunshineGame
   MACOSX_BUNDLE_INFO_PLIST "${SMS_IOS_INFO_PLIST}"
   MACOSX_BUNDLE_GUI_IDENTIFIER "dev.chasem.sunshine.game"
   XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2"
   XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED NO)
+set(_sms_icon "${_sms_ios_directory}/Artwork/AppIcon.png")
+set(_sms_icon_tool "${_sms_ios_directory}/../tools/install_app_icon.py")
+set_property(TARGET sms APPEND PROPERTY LINK_DEPENDS "${_sms_icon}" "${_sms_icon_tool}"
+  "${_sms_ios_directory}/../tools/package_local_ipa.py" "${_sms_ios_directory}/../tools/render_app_icon.swift")
+add_custom_command(TARGET sms POST_BUILD
+  COMMAND "${Python3_EXECUTABLE}" "${_sms_icon_tool}" --app "$<TARGET_BUNDLE_DIR:sms>"
+    --artwork "${_sms_icon}" --platform "${_sms_icon_platform}" --minimum-os "${CMAKE_OSX_DEPLOYMENT_TARGET}"
+  VERBATIM)

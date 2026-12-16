@@ -27,11 +27,14 @@ def digest(stream):
     return checksum.hexdigest()
 
 
-def compile_icon(source, staged, temporary):
+def compile_icon(source, staged, temporary, *, platform="iphoneos", minimum_os="15.0", full_bleed=False):
     catalog = Path(temporary) / "PrivateIcons.xcassets"
     iconset = catalog / "AppIcon.appiconset"
     iconset.mkdir(parents=True)
-    subprocess.run(["swift", str(ROOT / "tools/render_app_icon.swift"), str(source), str(iconset)], check=True)
+    render = ["swift", str(ROOT / "tools/render_app_icon.swift"), str(source), str(iconset)]
+    if full_bleed:
+        render.append("--full-bleed")
+    subprocess.run(render, check=True)
     images = []
     for idiom, points, scales in [("iphone", [20, 29, 40, 60], [2, 3]),
                                    ("ipad", [20, 29, 40, 76], [1, 2]),
@@ -42,8 +45,8 @@ def compile_icon(source, staged, temporary):
                                "filename": f"Icon-{int(point * scale)}.png"})
     (iconset / "Contents.json").write_text(json.dumps({"images": images, "info": {"version": 1, "author": "xcode"}}))
     partial = Path(temporary) / "IconInfo.plist"
-    subprocess.run(["xcrun", "actool", "--app-icon", "AppIcon", "--platform", "iphoneos",
-                    "--minimum-deployment-target", "15.0", "--target-device", "iphone",
+    subprocess.run(["xcrun", "actool", "--app-icon", "AppIcon", "--platform", platform,
+                    "--minimum-deployment-target", minimum_os, "--target-device", "iphone",
                     "--target-device", "ipad", "--output-partial-info-plist", str(partial),
                     "--compile", str(staged), str(catalog)], check=True)
     with partial.open("rb") as stream:
