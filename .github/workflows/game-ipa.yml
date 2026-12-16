@@ -1,0 +1,53 @@
+name: Build unsigned game IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - coderabbit/port-super-mario-sunshine-ios/0ec61f28
+
+permissions:
+  contents: read
+
+jobs:
+  game-ipa:
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check Xcode and host tools
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+          llvm_bin="$(brew --prefix llvm@18)/bin"
+          test -x "$llvm_bin/clang"
+          test -x "$llvm_bin/llvm-objcopy"
+          echo "SMS_LLVM_BIN=$llvm_bin" >> "$GITHUB_ENV"
+          cmake --version
+          ninja --version
+      - name: Prepare pinned engine and submodules
+        run: |
+          git clone --filter=blob:none --no-checkout https://github.com/chasem-dev/sms-pc-port.git "$RUNNER_TEMP/sms-pc-port"
+          git -C "$RUNNER_TEMP/sms-pc-port" checkout --detach "$(python3 -c 'import json; print(json.load(open("engine.lock.json"))["commit"])')"
+          git -C "$RUNNER_TEMP/sms-pc-port" submodule update --init --recursive
+      - name: Download verified MoltenVK iOS archive
+        run: |
+          curl --fail --location --retry 3 --silent --show-error -o "$RUNNER_TEMP/MoltenVK-ios.tar" https://github.com/KhronosGroup/MoltenVK/releases/download/v1.2.9/MoltenVK-ios.tar
+          echo '059d8f15e782b3d472a27d1df0b829861c7f605b91786c28f4bb5dc12a423146  '"$RUNNER_TEMP/MoltenVK-ios.tar" | shasum -a 256 -c
+          mkdir -p "$RUNNER_TEMP/moltenvk"
+          tar -xf "$RUNNER_TEMP/MoltenVK-ios.tar" -C "$RUNNER_TEMP/moltenvk"
+      - name: Build game for iPhone and iPad
+        run: |
+          python3 tools/build_engine.py --platform device --jobs 3 \
+            --reference "$RUNNER_TEMP/sms-pc-port" \
+            --llvm-bin "$SMS_LLVM_BIN" \
+            --moltenvk "$RUNNER_TEMP/moltenvk/MoltenVK/MoltenVK/static/MoltenVK.xcframework/ios-arm64/libMoltenVK.a"
+      - name: Package unsigned, asset-free game IPA
+        run: python3 tools/package_ipa.py build/engine-device/SunshineGame.app --output build/SunshineGame-unsigned.ipa
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: SunshineGame-unsigned
+          path: build/SunshineGame-unsigned.ipa
+          if-no-files-found: error
