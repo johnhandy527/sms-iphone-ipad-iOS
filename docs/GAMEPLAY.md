@@ -83,7 +83,15 @@ It collects actual screenshots, engine logs, presence changes, and native engine
 An app-launch success is not a game-boot success: `--require-gameplay` requires an actual primary playable stage (not the title/menu stage), advancing movement ticks, observed input, player displacement within the same stage/process, a live process, and logs without known Vulkan/Metal failures.
 These checks still do not prove correct graphics or human playability on their own.
 
-The game entry uses the Android GameCube artwork and normalized layout: analog movement and C sticks, D-pad, A/B/X/Y, L/R/Z, and Start. Multitouch, button sliding, and cancellation/release handling feed a dedicated SDL virtual GameController; sticks are proportional, not keyboard approximations. Physical controllers use SDL's existing mappings, but hardware-controller testing and physical/touch arbitration or auto-hide are not implemented/verified.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:32c236a7302fa3fa4409a2a6cf9a1650f915f68f274449863bf1414a62a51af0 -->
+
+The game entry uses the Android GameCube artwork and normalized layout: analog movement and C sticks, D-pad, A/B/X/Y, L/R/Z, and Start. Multitouch, button sliding, and cancellation/release handling feed a dedicated SDL virtual GameController; sticks are proportional, not keyboard approximations.
+
+A connected game controller takes priority over touch. The Switch Pro Controller uses the original GameCube actions: the left stick moves Mario, the right stick acts as the C Stick, A/B/X/Y use Sunshine’s face-button actions, ZL/ZR act as L/R, the R shoulder acts as Z, and + acts as Start. If the face-button labels are reversed on your device, enable **Settings → Controls → Swap Switch Pro face buttons** before choosing Play. Camera direction uses the original game settings unless you enable **Invert camera X** or **Invert camera Y**.
+
+<!-- /coderabbit-ai-generated:v1 -->
 Cross-launch save states are explicitly disabled because iOS ASLR compatibility has not been established; normal game memory-card saves are separate.
 
 ## Native touch verification

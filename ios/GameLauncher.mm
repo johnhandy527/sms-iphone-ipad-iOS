@@ -41,7 +41,7 @@ static void RegisterSettings()
     [NSUserDefaults.standardUserDefaults registerDefaults:@{
         @"ios.resolution": @1, @"ios.widescreen": @NO, @"ios.frameRate": @60,
         @"ios.volume": @100, @"ios.touchControls": @YES, @"ios.touchOpacity": @0.55,
-        @"ios.invertX": @NO, @"ios.invertY": @NO, @"ios.skipIntro": @YES, @"ios.skipMovies": @YES,
+        @"ios.swapSwitchButtons": @NO, @"ios.invertX": @NO, @"ios.invertY": @NO, @"ios.skipIntro": @YES, @"ios.skipMovies": @YES,
         @"ios.multiplayerMode": @0, @"ios.multiplayerName": @"", @"ios.multiplayerAddress": @"",
         @"ios.multiplayerPort": @"24002"
     }];
@@ -70,6 +70,7 @@ void SMSApplyGameSettings(void)
         @"SMS_GX_SCALE": [@(resolution) stringValue],
         @"SMS_WIDESCREEN": [defaults boolForKey:@"ios.widescreen"] ? @"16:9" : @"off",
         @"SMS_FRAME_RATE": [@(rate) stringValue], @"SMS_VOLUME": [@(volume) stringValue],
+        @"SMS_IOS_SWAP_SWITCH_BUTTONS": [defaults boolForKey:@"ios.swapSwitchButtons"] ? @"1" : @"0",
         @"SMS_CAMERA_INVERT_X": [defaults boolForKey:@"ios.invertX"] ? @"1" : @"0",
         @"SMS_CAMERA_INVERT_Y": [defaults boolForKey:@"ios.invertY"] ? @"1" : @"0",
         @"SMS_SKIP_INTRO": [defaults boolForKey:@"ios.skipIntro"] ? @"1" : @"0",
@@ -102,7 +103,7 @@ void SMSApplyGameSettings(void)
 - (NSInteger)numberOfSectionsInTableView:(UITableView*)tableView { return 5; }
 - (NSInteger)tableView:(UITableView*)tableView numberOfRowsInSection:(NSInteger)section
 {
-    return section == 0 ? 2 : section == 1 ? 5 : section == 2 ? 2 : section == 3 ? 1 : 4;
+    return section == 0 ? 2 : section == 1 ? 5 : section == 2 ? 3 : section == 3 ? 1 : 4;
 }
 - (NSString*)tableView:(UITableView*)tableView titleForHeaderInSection:(NSInteger)section
 {
@@ -112,7 +113,7 @@ void SMSApplyGameSettings(void)
 {
     return @[@"Higher sharpness needs more GPU memory. Metal rendering uses MoltenVK.",
         @"Changes apply when you choose Play. Quit and relaunch the app to return to the launcher.",
-        @"GameCube layout: analog stick, C stick, D-pad, A/B/X/Y, L/R/Z and Start. Physical controllers use SDL mappings.",
+        @"A connected controller takes priority over touch. If your Switch Pro face buttons are reversed, swap A/B and X/Y here.",
         @"Audio quality is still experimental on the simulator.",
         @"Join a PC room code, IP address or invite code. Room codes use a relay. iOS hosts need a reachable UDP port. Both players need the same game build. Guests use separate saves."][section];
 }
@@ -180,8 +181,8 @@ void SMSApplyGameSettings(void)
         key = @[@"ios.frameRate", @"ios.invertX", @"ios.invertY", @"ios.skipIntro", @"ios.skipMovies"][row];
         if (row == 0) choices = @[@"30", @"60"];
     } else if (section == 2) {
-        title = row == 0 ? @"Touch screen controls" : @"Touch opacity";
-        key = row == 0 ? @"ios.touchControls" : @"ios.touchOpacity";
+        title = @[@"Touch screen controls", @"Touch opacity", @"Swap Switch Pro face buttons"][row];
+        key = @[@"ios.touchControls", @"ios.touchOpacity", @"ios.swapSwitchButtons"][row];
     } else {
         title = @"Master volume";
         key = @"ios.volume";

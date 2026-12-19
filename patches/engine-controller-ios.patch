@@ -1,0 +1,83 @@
+diff --git a/platform/gx/src/gx_platform.cpp b/platform/gx/src/gx_platform.cpp
+--- a/platform/gx/src/gx_platform.cpp
++++ b/platform/gx/src/gx_platform.cpp
+@@ -1305,6 +1305,10 @@
+ }
+ #endif
+ 
++#ifdef SMS_IOS
++extern "C" void SMSResetControllerInput();
++#endif
++
+ void sms_gx_pump_events(void) {
+ #ifdef SMS_GX_HAVE_SDL2
+     if (s_mode != MODE_WINDOW) return;
+@@ -1318,7 +1322,9 @@
+     }
+     SDL_Event ev;
+     while (SDL_PeepEvents(&ev, 1, SDL_GETEVENT, SDL_FIRSTEVENT, SDL_LASTEVENT) > 0) {
++#ifndef SMS_IOS
+         if (!menuVisible()) noteInputDevice(ev);
++#endif
+         switch (ev.type) {
+         case SDL_CONTROLLERDEVICEADDED:
+             if (SDL_IsGameController(ev.cdevice.which)) {
+@@ -1344,6 +1350,40 @@
+         default:
+             break;
+         }
++#ifdef SMS_IOS
++        // The PAD layer has one shared controller state. Route only one source to it.
++        const Pad* active = nullptr;
++        for (const Pad& pad : s_pads) {
++            if (!active) active = &pad;
++            if (pad.name != "SMS iOS Touch Controls") {
++                active = &pad;
++                break;
++            }
++        }
++        static SDL_JoystickID lastPad = -1;
++        const SDL_JoystickID activeID = active ? active->id : -1;
++        if (lastPad != activeID) {
++            SMSResetControllerInput();
++            s_warpToggleHeld[1] = false;
++            lastPad = activeID;
++        }
++        const bool button = ev.type == SDL_CONTROLLERBUTTONDOWN || ev.type == SDL_CONTROLLERBUTTONUP;
++        if ((button && ev.cbutton.which != activeID) ||
++            (ev.type == SDL_CONTROLLERAXISMOTION && ev.caxis.which != activeID)) continue;
++        static const bool swapSwitchButtons = [] {
++            const char* swap = getenv("SMS_IOS_SWAP_SWITCH_BUTTONS");
++            return swap && swap[0] == '1';
++        }();
++        if (button && active && active->type == SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_PRO && swapSwitchButtons) {
++            switch (ev.cbutton.button) {
++            case SDL_CONTROLLER_BUTTON_A: ev.cbutton.button = SDL_CONTROLLER_BUTTON_B; break;
++            case SDL_CONTROLLER_BUTTON_B: ev.cbutton.button = SDL_CONTROLLER_BUTTON_A; break;
++            case SDL_CONTROLLER_BUTTON_X: ev.cbutton.button = SDL_CONTROLLER_BUTTON_Y; break;
++            case SDL_CONTROLLER_BUTTON_Y: ev.cbutton.button = SDL_CONTROLLER_BUTTON_X; break;
++            }
++        }
++        if (!menuVisible()) noteInputDevice(ev);
++#endif
+         // The quit prompt, while open, has every key and button; Quit ends the game
+         if (quitPromptHandleEvent(ev)) {
+             syncMenuInput();
+diff --git a/platform/pad/pad.cpp b/platform/pad/pad.cpp
+--- a/platform/pad/pad.cpp
++++ b/platform/pad/pad.cpp
+@@ -851,6 +851,14 @@
+ 				return kControlNames[c];
+ 	return nullptr;
+ }
++
++#ifdef SMS_IOS
++extern "C" void SMSResetControllerInput()
++{
++    memset(g_axis, 0, sizeof g_axis);
++    memset(g_cbtn, 0, sizeof g_cbtn);
++}
++#endif
+ 
+ extern "C" BOOL PADInit()
+ {
