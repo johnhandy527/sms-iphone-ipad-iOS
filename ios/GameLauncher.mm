@@ -10,10 +10,47 @@
 #include <cstring>
 #include <fstream>
 
+static NSURL* DocumentsURL()
+{
+    return [NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
+}
+
 static NSURL* DiscURL()
 {
-    NSURL* documents = [NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
-    return [[documents URLByAppendingPathComponent:@"Game" isDirectory:YES] URLByAppendingPathComponent:@"disc.gcm"];
+    return [[DocumentsURL() URLByAppendingPathComponent:@"Game" isDirectory:YES] URLByAppendingPathComponent:@"disc.gcm"];
+}
+
+static NSURL* ModsURL() { return [DocumentsURL() URLByAppendingPathComponent:@"mods" isDirectory:YES]; }
+
+static BOOL IsLocalDirectory(NSURL* url)
+{
+    NSDictionary* values = [url resourceValuesForKeys:@[NSURLIsDirectoryKey, NSURLIsSymbolicLinkKey] error:nil];
+    return [values[NSURLIsDirectoryKey] boolValue] && ![values[NSURLIsSymbolicLinkKey] boolValue];
+}
+
+static NSArray<NSString*>* DataModNames()
+{
+    NSURL* root = ModsURL();
+    if (!IsLocalDirectory(root)) return @[];
+    NSMutableArray<NSString*>* names = [NSMutableArray array];
+    NSMutableCharacterSet* invalid = [NSCharacterSet.controlCharacterSet mutableCopy];
+    [invalid addCharactersInString:@";,"];
+    for (NSURL* child in [NSFileManager.defaultManager contentsOfDirectoryAtURL:root
+        includingPropertiesForKeys:@[NSURLIsDirectoryKey, NSURLIsSymbolicLinkKey]
+        options:NSDirectoryEnumerationSkipsHiddenFiles error:nil]) {
+        NSString* name = child.lastPathComponent;
+        if ([name rangeOfCharacterFromSet:invalid].location != NSNotFound || !IsLocalDirectory(child)) continue;
+        if (IsLocalDirectory([child URLByAppendingPathComponent:@"files" isDirectory:YES])) [names addObject:name];
+    }
+    return [names sortedArrayUsingSelector:@selector(localizedStandardCompare:)];
+}
+
+typedef NS_ENUM(NSInteger, SMSPickerMode) { SMSPickerStandard, SMSPickerFix, SMSPickerLegacyFix };
+
+static SMSPickerMode PickerMode()
+{
+    NSInteger value = [NSUserDefaults.standardUserDefaults integerForKey:@"ios.pickerMode"];
+    return value >= SMSPickerStandard && value <= SMSPickerLegacyFix ? (SMSPickerMode)value : SMSPickerFix;
 }
 
 static NSURL* ImportStagingURL()
@@ -43,7 +80,8 @@ static void RegisterSettings()
         @"ios.volume": @100, @"ios.touchControls": @YES, @"ios.touchOpacity": @0.55,
         @"ios.swapSwitchButtons": @NO, @"ios.invertX": @NO, @"ios.invertY": @NO, @"ios.skipIntro": @YES, @"ios.skipMovies": @YES,
         @"ios.multiplayerMode": @0, @"ios.multiplayerName": @"", @"ios.multiplayerAddress": @"",
-        @"ios.multiplayerPort": @"24002"
+        @"ios.multiplayerPort": @"24002", @"ios.pickerMode": @(SMSPickerFix),
+        @"ios.texturePacks": @YES, @"ios.dataMod": @""
     }];
 }
 
@@ -66,7 +104,14 @@ void SMSApplyGameSettings(void)
     NSInteger resolution = std::clamp<NSInteger>([defaults integerForKey:@"ios.resolution"], 1, 4);
     NSInteger rate = [defaults integerForKey:@"ios.frameRate"] == 30 ? 30 : 60;
     NSInteger volume = std::clamp<NSInteger>([defaults integerForKey:@"ios.volume"], 0, 100);
+    NSString* mod = [defaults stringForKey:@"ios.dataMod"];
+    BOOL hasMod = mod.length && [DataModNames() containsObject:mod];
+    NSString* modPath = hasMod ? [ModsURL() URLByAppendingPathComponent:mod isDirectory:YES].path : @"0";
+    BOOL textures = [defaults boolForKey:@"ios.texturePacks"] && IsLocalDirectory(ModsURL())
+        && IsLocalDirectory([ModsURL() URLByAppendingPathComponent:@"textures" isDirectory:YES]);
     NSDictionary<NSString*, NSString*>* environment = @{
+        @"SMS_MOD": modPath, @"SMS_TEXTURE_PACKS": textures ? @"mods/textures" : @"0",
+        @"SMS_NATIVE_MODS": @"0",
         @"SMS_GX_SCALE": [@(resolution) stringValue],
         @"SMS_WIDESCREEN": [defaults boolForKey:@"ios.widescreen"] ? @"16:9" : @"off",
         @"SMS_FRAME_RATE": [@(rate) stringValue], @"SMS_VOLUME": [@(volume) stringValue],
@@ -84,12 +129,13 @@ void SMSApplyGameSettings(void)
     NSMutableDictionary* report = [environment mutableCopy];
     report[@"touchControls"] = [defaults boolForKey:@"ios.touchControls"] ? @"on" : @"off";
     report[@"touchOpacity"] = [@([defaults doubleForKey:@"ios.touchOpacity"]) stringValue];
-    NSURL* output = [[DiscURL() URLByDeletingLastPathComponent] URLByDeletingLastPathComponent];
+    NSURL* output = DocumentsURL();
     NSData* data = [NSJSONSerialization dataWithJSONObject:report options:NSJSONWritingPrettyPrinted error:nil];
     [data writeToURL:[output URLByAppendingPathComponent:@"launcher-settings.json"] options:NSDataWritingAtomic error:nil];
 }
 
 @interface SMSGameSettings : UITableViewController
+@property(nonatomic, copy) NSArray<NSString*>* modNames;
 @end
 
 @implementation SMSGameSettings
@@ -97,17 +143,19 @@ void SMSApplyGameSettings(void)
 {
     [super viewDidLoad];
     self.title = @"Settings";
+    self.modNames = DataModNames();
     self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(done)];
 }
 - (void)done { [self.view endEditing:YES]; [self dismissViewControllerAnimated:YES completion:nil]; }
-- (NSInteger)numberOfSectionsInTableView:(UITableView*)tableView { return 5; }
+- (NSInteger)numberOfSectionsInTableView:(UITableView*)tableView { return 7; }
 - (NSInteger)tableView:(UITableView*)tableView numberOfRowsInSection:(NSInteger)section
 {
-    return section == 0 ? 2 : section == 1 ? 5 : section == 2 ? 3 : section == 3 ? 1 : 4;
+    if (section == 6) return 2 + self.modNames.count;
+    return section == 0 ? 2 : section == 1 ? 5 : section == 2 ? 3 : section == 3 ? 1 : section == 4 ? 4 : 3;
 }
 - (NSString*)tableView:(UITableView*)tableView titleForHeaderInSection:(NSInteger)section
 {
-    return @[@"Graphics", @"Gameplay", @"Controls", @"Audio", @"Multiplayer"][section];
+    return @[@"Graphics", @"Gameplay", @"Controls", @"Audio", @"Multiplayer", @"File Picker", @"Mods"][section];
 }
 - (NSString*)tableView:(UITableView*)tableView titleForFooterInSection:(NSInteger)section
 {
@@ -115,7 +163,9 @@ void SMSApplyGameSettings(void)
         @"Changes apply when you choose Play. Quit and relaunch the app to return to the launcher.",
         @"A connected controller takes priority over touch. If your Switch Pro face buttons are reversed, swap A/B and X/Y here.",
         @"Audio quality is still experimental on the simulator.",
-        @"Join a PC room code, IP address or invite code. Room codes use a relay. iOS hosts need a reachable UDP port. Both players need the same game build. Guests use separate saves."][section];
+        @"Join a PC room code, IP address or invite code. Room codes use a relay. iOS hosts need a reachable UDP port. Both players need the same game build. Guests use separate saves.",
+        @"Fix accepts files whose type isn’t recognized by Files. If the provider still can’t open the file, Legacy Fix asks it for a local copy first and may require more space.",
+        @"In Files, open On My iPhone or On My iPad → Sunshine Game → mods. Put texture packs in textures and game file mods in <name>/files. Reopen Settings to refresh the list."][section];
 }
 - (void)changed:(UIControl*)control
 {
@@ -136,6 +186,16 @@ void SMSApplyGameSettings(void)
         else [NSUserDefaults.standardUserDefaults setBool:index == 1 forKey:key];
     }
 }
+- (void)tableView:(UITableView*)tableView didSelectRowAtIndexPath:(NSIndexPath*)indexPath
+{
+    NSUserDefaults* defaults = NSUserDefaults.standardUserDefaults;
+    if (indexPath.section == 5) {
+        [defaults setInteger:indexPath.row forKey:@"ios.pickerMode"];
+    } else if (indexPath.section == 6 && indexPath.row > 0) {
+        [defaults setObject:indexPath.row == 1 ? @"" : self.modNames[indexPath.row - 2] forKey:@"ios.dataMod"];
+    } else return;
+    [tableView reloadSections:[NSIndexSet indexSetWithIndex:indexPath.section] withRowAnimation:UITableViewRowAnimationNone];
+}
 - (UITableViewCell*)tableView:(UITableView*)tableView cellForRowAtIndexPath:(NSIndexPath*)indexPath
 {
     UITableViewCell* cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
@@ -144,6 +204,23 @@ void SMSApplyGameSettings(void)
     NSString* title;
     NSString* key;
     NSArray* choices;
+    if (section == 5 || (section == 6 && row > 0)) {
+        if (section == 5) {
+            cell.textLabel.text = @[@"Standard File Picker", @"Fix File Picker", @"Legacy Fix File Picker"][row];
+            cell.accessibilityIdentifier = [NSString stringWithFormat:@"ios.pickerMode.%ld", (long)row];
+            if (row == PickerMode()) cell.accessoryType = UITableViewCellAccessoryCheckmark;
+        } else {
+            NSString* selected = [NSUserDefaults.standardUserDefaults stringForKey:@"ios.dataMod"];
+            NSString* name = row == 1 ? @"" : self.modNames[row - 2];
+            cell.textLabel.text = row == 1 ? @"No game file mod" : name;
+            BOOL active = row == 1 ? !selected.length || ![self.modNames containsObject:selected] : [name isEqualToString:selected];
+            if (active) cell.accessoryType = UITableViewCellAccessoryCheckmark;
+        }
+        if (cell.accessoryType == UITableViewCellAccessoryCheckmark)
+            cell.accessibilityTraits |= UIAccessibilityTraitSelected;
+        cell.selectionStyle = UITableViewCellSelectionStyleDefault;
+        return cell;
+    }
     if (section == 4) {
         title = @[@"Mode", @"Player name", @"Host address", @"UDP port"][row];
         key = @[@"ios.multiplayerMode", @"ios.multiplayerName", @"ios.multiplayerAddress", @"ios.multiplayerPort"][row];
@@ -183,6 +260,9 @@ void SMSApplyGameSettings(void)
     } else if (section == 2) {
         title = @[@"Touch screen controls", @"Touch opacity", @"Swap Switch Pro face buttons"][row];
         key = @[@"ios.touchControls", @"ios.touchOpacity", @"ios.swapSwitchButtons"][row];
+    } else if (section == 6) {
+        title = @"Texture packs";
+        key = @"ios.texturePacks";
     } else {
         title = @"Master volume";
         key = @"ios.volume";
@@ -367,7 +447,10 @@ void SMSApplyGameSettings(void)
 {
     // Some Files providers report unknown extensions as public.item rather than public.data.
     // Offer every file and validate the selected image before installing it.
-    UIDocumentPickerViewController* picker = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeItem] asCopy:NO];
+    SMSPickerMode mode = PickerMode();
+    UTType* type = mode == SMSPickerStandard ? UTTypeData : UTTypeItem;
+    UIDocumentPickerViewController* picker = [[UIDocumentPickerViewController alloc]
+        initForOpeningContentTypes:@[type] asCopy:mode == SMSPickerLegacyFix];
     picker.delegate = self;
     picker.allowsMultipleSelection = NO;
     [self presentViewController:picker animated:YES completion:nil];
@@ -442,6 +525,12 @@ void SMSApplyGameSettings(void)
 void SMSPresentGameLauncher(void)
 {
     RegisterSettings();
+    NSURL* mods = ModsURL();
+    // Make the shared mod folder visible in Files, even before the first game launch.
+    if (IsLocalDirectory(mods) || ![NSFileManager.defaultManager fileExistsAtPath:mods.path]) {
+        [NSFileManager.defaultManager createDirectoryAtURL:[mods URLByAppendingPathComponent:@"textures" isDirectory:YES]
+            withIntermediateDirectories:YES attributes:nil error:nil];
+    }
     [NSFileManager.defaultManager removeItemAtURL:ImportStagingURL() error:nil];
     if (const char* automated = getenv("SMS_IOS_AUTOLAUNCH")) {
         if (!strcmp(automated, "1")) {

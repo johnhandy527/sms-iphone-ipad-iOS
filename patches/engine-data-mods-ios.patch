@@ -1,0 +1,47 @@
+diff --git a/platform/dvd/dvd.cpp b/platform/dvd/dvd.cpp
+--- a/platform/dvd/dvd.cpp
++++ b/platform/dvd/dvd.cpp
+@@ -572,5 +572,9 @@
+ 		std::string h = host + "/" + e->d_name, r = prefix + "/" + e->d_name;
+ 		struct stat st;
++		#ifdef SMS_IOS
++		if (lstat(h.c_str(), &st) != 0 || (!S_ISDIR(st.st_mode) && !S_ISREG(st.st_mode)))
++#else
+ 		if (stat(h.c_str(), &st) != 0)
++#endif
+ 			continue;
+ 		if (S_ISDIR(st.st_mode))
+@@ -595,5 +599,9 @@
+ 		std::string h = host + "/" + n, r = rel.empty() ? n : rel + "/" + n;
+ 		struct stat st;
++		#ifdef SMS_IOS
++		if (lstat(h.c_str(), &st) != 0 || (!S_ISDIR(st.st_mode) && !S_ISREG(st.st_mode)))
++#else
+ 		if (stat(h.c_str(), &st) != 0)
++#endif
+ 			continue;
+ 		if (S_ISDIR(st.st_mode)) {
+diff --git a/platform/gx/src/gx_hires.cpp b/platform/gx/src/gx_hires.cpp
+--- a/platform/gx/src/gx_hires.cpp
++++ b/platform/gx/src/gx_hires.cpp
+@@ -218,5 +218,11 @@
+         if (!fs::is_directory(d, ec)) continue;
+         size_t before = s_index.size();
+-        for (auto it = fs::recursive_directory_iterator(d, fs::directory_options::follow_directory_symlink, ec);
++#ifdef SMS_IOS
++        if (fs::is_symlink(fs::symlink_status(d, ec)) || ec) continue;
++        constexpr auto walkOptions = fs::directory_options::none;
++#else
++        constexpr auto walkOptions = fs::directory_options::follow_directory_symlink;
++#endif
++        for (auto it = fs::recursive_directory_iterator(d, walkOptions, ec);
+              !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+             // The UHD pack's widescreen_stars_fix blanks two star textures to
+@@ -228,4 +234,7 @@
+                 continue;
+             }
++#ifdef SMS_IOS
++            if (fs::is_symlink(it->symlink_status(ec))) continue;
++#endif
+             if (it->is_regular_file(ec)) indexFile(it->path(), isLook);
+         }

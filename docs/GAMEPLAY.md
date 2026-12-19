@@ -64,7 +64,23 @@ Settings persist across process restarts and apply before the engine initializes
 
 The renderer remains Vulkan through Metal/MoltenVK. Terminate and relaunch the app to return to settings; merely backgrounding/reopening resumes gameplay. Returning from gameplay to the launcher in-process is not implemented. Higher resolutions and nondefault gameplay settings are available, not a promise of physical-device performance or every setting's visual correctness.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:bd88f27fccf457cda31ce38a6d14974eec390ff78d020d289170e439c4cddfc3 -->
+
 Imports are coordinated security-scoped reads into a staging file in Documents/Game. Header identity, filesystem structure, names, and file ranges are checked before replacing the installed image; interrupted staging files are removed on the next launch. These checks cannot establish authenticity or the presence of every required game asset. Documents/launcher-settings.json records the options actually applied on Play.
+
+### File Picker
+
+**Settings → File Picker** has three choices. **Standard File Picker** filters for data files. **Fix File Picker** is the default and allows files even if the provider does not recognize their type. **Legacy Fix File Picker** asks Files for a local copy before import; try it when the provider cannot open the original in place. The extra copy can require space in addition to the installation staging file. All three choices use the same disc validation and safe replacement steps.
+
+### Mods
+
+In Files, open **On My iPhone** or **On My iPad → Sunshine Game → mods**. Copy unpacked texture packs with `tex1_*.png` or `tex1_*.dds` textures into `mods/textures/`. Copy a compatible game data mod into `mods/<name>/files/`, keeping its folder structure. Open **Settings → Mods** to toggle texture packs or select one game file mod. Choose **No game file mod** to return to the original disc files. Relaunch to change mods after starting the game.
+
+This supports data replacements the pinned PC engine already understands. Native desktop plugins, Lua mods that need the desktop runtime, Riivolution XML, and code-changing mods are outside this import path. Game file mods can affect saves; back up a save before using a mod that changes game data. For multiplayer, use the same compatible data mod on each device.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 For automated simulator setup, the runner can install your local image directly:
 
