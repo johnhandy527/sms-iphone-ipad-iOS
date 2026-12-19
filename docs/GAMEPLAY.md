@@ -72,7 +72,13 @@ Imports are coordinated security-scoped reads into a staging file in Documents/G
 
 ### File Picker
 
-**Settings → File Picker** has three choices. **Standard File Picker** filters for data files. **Fix File Picker** is the default and allows files even if the provider does not recognize their type. **Legacy Fix File Picker** asks Files for a local copy before import; try it when the provider cannot open the original in place. The extra copy can require space in addition to the installation staging file. All three choices use the same disc validation and safe replacement steps.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:28421e89fc554409ec7eddb9513a3f6725f3b88c819095cd3fbc5bcf14c74c5c -->
+
+**Settings → File Picker** uses the same two switch names as Strata. **Fix File Picker** is on by default and lets Files show images with unrecognized types. **(Legacy) Fix File Picker** asks Files for a local copy and takes priority when both switches are on. Try it when tapping Open has no effect. The extra copy can require space in addition to the installation staging file. With both switches off, the picker filters for data files. All modes use the same validation and replacement steps. Sunshine runs as its own app, so it does not need Strata’s guest app identity workaround.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ### Mods
 

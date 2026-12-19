@@ -45,14 +45,6 @@ static NSArray<NSString*>* DataModNames()
     return [names sortedArrayUsingSelector:@selector(localizedStandardCompare:)];
 }
 
-typedef NS_ENUM(NSInteger, SMSPickerMode) { SMSPickerStandard, SMSPickerFix, SMSPickerLegacyFix };
-
-static SMSPickerMode PickerMode()
-{
-    NSInteger value = [NSUserDefaults.standardUserDefaults integerForKey:@"ios.pickerMode"];
-    return value >= SMSPickerStandard && value <= SMSPickerLegacyFix ? (SMSPickerMode)value : SMSPickerFix;
-}
-
 static NSURL* ImportStagingURL()
 {
     return [[DiscURL() URLByDeletingLastPathComponent] URLByAppendingPathComponent:@".import-disc.gcm"];
@@ -80,7 +72,7 @@ static void RegisterSettings()
         @"ios.volume": @100, @"ios.touchControls": @YES, @"ios.touchOpacity": @0.55,
         @"ios.swapSwitchButtons": @NO, @"ios.invertX": @NO, @"ios.invertY": @NO, @"ios.skipIntro": @YES, @"ios.skipMovies": @YES,
         @"ios.multiplayerMode": @0, @"ios.multiplayerName": @"", @"ios.multiplayerAddress": @"",
-        @"ios.multiplayerPort": @"24002", @"ios.pickerMode": @(SMSPickerFix),
+        @"ios.multiplayerPort": @"24002", @"ios.fixFilePicker": @YES, @"ios.legacyFixFilePicker": @NO,
         @"ios.texturePacks": @YES, @"ios.dataMod": @""
     }];
 }
@@ -151,7 +143,7 @@ void SMSApplyGameSettings(void)
 - (NSInteger)tableView:(UITableView*)tableView numberOfRowsInSection:(NSInteger)section
 {
     if (section == 6) return 2 + self.modNames.count;
-    return section == 0 ? 2 : section == 1 ? 5 : section == 2 ? 3 : section == 3 ? 1 : section == 4 ? 4 : 3;
+    return section == 0 ? 2 : section == 1 ? 5 : section == 2 ? 3 : section == 3 ? 1 : section == 4 ? 4 : 2;
 }
 - (NSString*)tableView:(UITableView*)tableView titleForHeaderInSection:(NSInteger)section
 {
@@ -164,7 +156,7 @@ void SMSApplyGameSettings(void)
         @"A connected controller takes priority over touch. If your Switch Pro face buttons are reversed, swap A/B and X/Y here.",
         @"Audio quality is still experimental on the simulator.",
         @"Join a PC room code, IP address or invite code. Room codes use a relay. iOS hosts need a reachable UDP port. Both players need the same game build. Guests use separate saves.",
-        @"Fix accepts files whose type isn’t recognized by Files. If the provider still can’t open the file, Legacy Fix asks it for a local copy first and may require more space.",
+        @"Fix File Picker accepts files whose type isn’t recognized by Files. (Legacy) Fix File Picker asks the provider for a local copy and may require more space.",
         @"In Files, open On My iPhone or On My iPad → Sunshine Game → mods. Put texture packs in textures and game file mods in <name>/files. Reopen Settings to refresh the list."][section];
 }
 - (void)changed:(UIControl*)control
@@ -189,9 +181,7 @@ void SMSApplyGameSettings(void)
 - (void)tableView:(UITableView*)tableView didSelectRowAtIndexPath:(NSIndexPath*)indexPath
 {
     NSUserDefaults* defaults = NSUserDefaults.standardUserDefaults;
-    if (indexPath.section == 5) {
-        [defaults setInteger:indexPath.row forKey:@"ios.pickerMode"];
-    } else if (indexPath.section == 6 && indexPath.row > 0) {
+    if (indexPath.section == 6 && indexPath.row > 0) {
         [defaults setObject:indexPath.row == 1 ? @"" : self.modNames[indexPath.row - 2] forKey:@"ios.dataMod"];
     } else return;
     [tableView reloadSections:[NSIndexSet indexSetWithIndex:indexPath.section] withRowAnimation:UITableViewRowAnimationNone];
@@ -204,20 +194,15 @@ void SMSApplyGameSettings(void)
     NSString* title;
     NSString* key;
     NSArray* choices;
-    if (section == 5 || (section == 6 && row > 0)) {
-        if (section == 5) {
-            cell.textLabel.text = @[@"Standard File Picker", @"Fix File Picker", @"Legacy Fix File Picker"][row];
-            cell.accessibilityIdentifier = [NSString stringWithFormat:@"ios.pickerMode.%ld", (long)row];
-            if (row == PickerMode()) cell.accessoryType = UITableViewCellAccessoryCheckmark;
-        } else {
-            NSString* selected = [NSUserDefaults.standardUserDefaults stringForKey:@"ios.dataMod"];
-            NSString* name = row == 1 ? @"" : self.modNames[row - 2];
-            cell.textLabel.text = row == 1 ? @"No game file mod" : name;
-            BOOL active = row == 1 ? !selected.length || ![self.modNames containsObject:selected] : [name isEqualToString:selected];
-            if (active) cell.accessoryType = UITableViewCellAccessoryCheckmark;
-        }
-        if (cell.accessoryType == UITableViewCellAccessoryCheckmark)
+    if (section == 6 && row > 0) {
+        NSString* selected = [NSUserDefaults.standardUserDefaults stringForKey:@"ios.dataMod"];
+        NSString* name = row == 1 ? @"" : self.modNames[row - 2];
+        cell.textLabel.text = row == 1 ? @"No game file mod" : name;
+        BOOL active = row == 1 ? !selected.length || ![self.modNames containsObject:selected] : [name isEqualToString:selected];
+        if (active) {
+            cell.accessoryType = UITableViewCellAccessoryCheckmark;
             cell.accessibilityTraits |= UIAccessibilityTraitSelected;
+        }
         cell.selectionStyle = UITableViewCellSelectionStyleDefault;
         return cell;
     }
@@ -260,6 +245,9 @@ void SMSApplyGameSettings(void)
     } else if (section == 2) {
         title = @[@"Touch screen controls", @"Touch opacity", @"Swap Switch Pro face buttons"][row];
         key = @[@"ios.touchControls", @"ios.touchOpacity", @"ios.swapSwitchButtons"][row];
+    } else if (section == 5) {
+        title = row == 0 ? @"Fix File Picker" : @"(Legacy) Fix File Picker";
+        key = row == 0 ? @"ios.fixFilePicker" : @"ios.legacyFixFilePicker";
     } else if (section == 6) {
         title = @"Texture packs";
         key = @"ios.texturePacks";
@@ -447,10 +435,12 @@ void SMSApplyGameSettings(void)
 {
     // Some Files providers report unknown extensions as public.item rather than public.data.
     // Offer every file and validate the selected image before installing it.
-    SMSPickerMode mode = PickerMode();
-    UTType* type = mode == SMSPickerStandard ? UTTypeData : UTTypeItem;
+    NSUserDefaults* defaults = NSUserDefaults.standardUserDefaults;
+    BOOL copy = [defaults boolForKey:@"ios.legacyFixFilePicker"];
+    BOOL broadTypes = copy || [defaults boolForKey:@"ios.fixFilePicker"];
+    UTType* type = broadTypes ? UTTypeItem : UTTypeData;
     UIDocumentPickerViewController* picker = [[UIDocumentPickerViewController alloc]
-        initForOpeningContentTypes:@[type] asCopy:mode == SMSPickerLegacyFix];
+        initForOpeningContentTypes:@[type] asCopy:copy];
     picker.delegate = self;
     picker.allowsMultipleSelection = NO;
     [self presentViewController:picker animated:YES completion:nil];
