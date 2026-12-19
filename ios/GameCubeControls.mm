@@ -42,6 +42,7 @@ typedef NS_ENUM(NSInteger, SMSControlKind) {
 }
 @property(nonatomic, strong) NSMutableArray<SMSGameCubeControl*>* controls;
 @property(nonatomic, strong) NSMapTable<UITouch*, SMSGameCubeControl*>* pointers;
+@property(nonatomic, strong) NSMutableSet<UITouch*>* buttonTouches;
 @property(nonatomic, strong) NSTimer* attachmentTimer;
 - (instancetype)initWithFrame:(CGRect)frame observer:(void (*)(void))observer;
 - (void)releaseAll;
@@ -52,14 +53,14 @@ typedef NS_ENUM(NSInteger, SMSControlKind) {
 - (void)touchesBegan:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event { [self.owner handleTouches:touches phase:UITouchPhaseBegan]; }
 - (void)touchesMoved:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event { [self.owner handleTouches:touches phase:UITouchPhaseMoved]; }
 - (void)touchesEnded:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event { [self.owner handleTouches:touches phase:UITouchPhaseEnded]; }
-- (void)touchesCancelled:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event { [self.owner releaseAll]; }
+- (void)touchesCancelled:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event { [self.owner handleTouches:touches phase:UITouchPhaseCancelled]; }
 @end
 
 @implementation SMSControlStickView
 - (void)touchesBegan:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event { [self.owner handleTouches:touches phase:UITouchPhaseBegan]; }
 - (void)touchesMoved:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event { [self.owner handleTouches:touches phase:UITouchPhaseMoved]; }
 - (void)touchesEnded:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event { [self.owner handleTouches:touches phase:UITouchPhaseEnded]; }
-- (void)touchesCancelled:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event { [self.owner releaseAll]; }
+- (void)touchesCancelled:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event { [self.owner handleTouches:touches phase:UITouchPhaseCancelled]; }
 @end
 
 @implementation SMSGameCubeControls
@@ -74,6 +75,7 @@ typedef NS_ENUM(NSInteger, SMSControlKind) {
     self.multipleTouchEnabled = YES;
     self.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     self.controls = [NSMutableArray array];
+    self.buttonTouches = [NSMutableSet set];
     self.pointers = [NSMapTable strongToStrongObjectsMapTable];
     [self addControl:@"l" label:@"Game L" kind:SMSControlTrigger code:SDL_CONTROLLER_AXIS_TRIGGERLEFT];
     [self addControl:@"r" label:@"Game R" kind:SMSControlTrigger code:SDL_CONTROLLER_AXIS_TRIGGERRIGHT];
@@ -134,6 +136,7 @@ typedef NS_ENUM(NSInteger, SMSControlKind) {
     [control.view addSubview:control.image];
     if (kind == SMSControlStick) {
         control.knob = [[UIImageView alloc] initWithImage:image];
+        control.knob.userInteractionEnabled = NO;
         [control.view addSubview:control.knob];
     }
     [self.controls addObject:control];
@@ -210,22 +213,25 @@ typedef NS_ENUM(NSInteger, SMSControlKind) {
 - (void)layoutSubviews
 {
     [super layoutSubviews];
-    CGFloat width = CGRectGetWidth(self.bounds), height = CGRectGetHeight(self.bounds);
-    CGFloat scale = MIN(height, width / 1.9), margin = 0.05 * scale;
-    CGFloat left = self.safeAreaInsets.left + margin, right = width - self.safeAreaInsets.right - margin;
-    CGFloat top = margin, bottom = height - margin;
-    [self place:0 x:left + 0.11 * scale y:top + 0.065 * scale width:0.22 * scale];
-    [self place:1 x:right - 0.11 * scale y:top + 0.065 * scale width:0.22 * scale];
-    [self place:2 x:right - 0.11 * scale y:top + 0.2 * scale width:0.24 * scale];
-    [self place:3 x:left + 0.2 * scale y:bottom - 0.45 * scale width:0.36 * scale];
-    [self place:4 x:right - 0.55 * scale y:bottom - 0.13 * scale width:0.25 * scale];
-    [self place:5 x:left + 0.47 * scale y:bottom - 0.15 * scale width:0.26 * scale];
-    [self place:6 x:width / 2 y:bottom - 0.07 * scale width:0.15 * scale];
-    CGFloat actionX = right - 0.25 * scale, actionY = bottom - 0.4 * scale;
-    [self place:7 x:actionX - 0.02 * scale y:actionY - 0.155 * scale width:0.17 * scale];
-    [self place:8 x:actionX + 0.155 * scale y:actionY - 0.03 * scale width:0.15 * scale];
-    [self place:9 x:actionX - 0.15 * scale y:actionY + 0.12 * scale width:0.12 * scale];
-    [self place:10 x:actionX y:actionY width:0.18 * scale];
+    CGRect safe = UIEdgeInsetsInsetRect(self.bounds, self.safeAreaInsets);
+    CGFloat width = CGRectGetWidth(safe), height = CGRectGetHeight(safe);
+    CGFloat scale = MIN(height, width / 1.9);
+    if (scale <= 0) return;
+    CGFloat margin = 0.05 * scale;
+    CGFloat left = CGRectGetMinX(safe) + margin, right = CGRectGetMaxX(safe) - margin;
+    CGFloat top = CGRectGetMinY(safe) + margin, bottom = CGRectGetMaxY(safe) - margin;
+    [self place:0 x:left + 0.11 * scale y:top + 0.08 * scale width:0.22 * scale];
+    [self place:1 x:right - 0.11 * scale y:top + 0.08 * scale width:0.22 * scale];
+    [self place:2 x:right - 0.12 * scale y:top + 0.25 * scale width:0.24 * scale];
+    [self place:3 x:left + 0.20 * scale y:bottom - 0.43 * scale width:0.36 * scale];
+    [self place:4 x:right - 0.52 * scale y:bottom - 0.14 * scale width:0.27 * scale];
+    [self place:5 x:left + 0.49 * scale y:bottom - 0.15 * scale width:0.26 * scale];
+    [self place:6 x:CGRectGetMidX(safe) y:bottom - 0.07 * scale width:0.15 * scale];
+    CGFloat actionX = right - 0.26 * scale, actionY = bottom - 0.34 * scale;
+    [self place:7 x:actionX - 0.02 * scale y:actionY - 0.20 * scale width:0.19 * scale];
+    [self place:8 x:actionX + 0.16 * scale y:actionY - 0.12 * scale width:0.17 * scale];
+    [self place:9 x:actionX - 0.16 * scale y:actionY + 0.11 * scale width:0.15 * scale];
+    [self place:10 x:actionX y:actionY width:0.21 * scale];
 }
 
 - (void)safeAreaInsetsDidChange { [super safeAreaInsetsDidChange]; [self setNeedsLayout]; }
@@ -233,12 +239,23 @@ typedef NS_ENUM(NSInteger, SMSControlKind) {
 - (SMSGameCubeControl*)controlAt:(CGPoint)point
 {
     SMSGameCubeControl* best = nil;
-    CGFloat bestDistance = 1;
+    CGFloat bestDistance = 0;
+    BOOL bestInside = NO;
     for (SMSGameCubeControl* control in self.controls) {
-        CGFloat reach = MAX(CGRectGetWidth(control.view.bounds), CGRectGetHeight(control.view.bounds)) * (control.kind == SMSControlStick ? 0.62 : 0.58);
-        if (reach <= 0) continue;
-        CGFloat distance = std::hypot(point.x - control.view.center.x, point.y - control.view.center.y) / reach;
-        if (distance < bestDistance) { best = control; bestDistance = distance; }
+        CGFloat dx = point.x - control.view.center.x, dy = point.y - control.view.center.y;
+        CGFloat halfWidth = CGRectGetWidth(control.view.bounds) * 0.5;
+        CGFloat halfHeight = CGRectGetHeight(control.view.bounds) * 0.5;
+        if (halfWidth <= 0 || halfHeight <= 0) continue;
+        BOOL inside = std::hypot(dx / halfWidth, dy / halfHeight) <= 1;
+        CGFloat padding = control.kind == SMSControlStick ? 8 : 5;
+        if (!inside && std::hypot(dx / (halfWidth + padding), dy / (halfHeight + padding)) > 1) continue;
+        CGFloat distance = dx * dx + dy * dy;
+        // Visible artwork takes priority over the extra tap area of nearby controls.
+        if (!best || (inside && !bestInside) || (inside == bestInside && distance < bestDistance)) {
+            best = control;
+            bestInside = inside;
+            bestDistance = distance;
+        }
     }
     return best;
 }
@@ -291,11 +308,13 @@ typedef NS_ENUM(NSInteger, SMSControlKind) {
     [self updateAppearance:control];
 }
 
-- (void)release:(SMSGameCubeControl*)control
+- (void)release:(SMSGameCubeControl*)control immediate:(BOOL)immediate
 {
     if (!control.holders || --control.holders) return;
     if (control.kind == SMSControlStick || control.kind == SMSControlDPad) {
         [self move:control point:control.view.center];
+    } else if (immediate) {
+        [self send:control down:NO];
     } else {
         NSUInteger generation = control.generation;
         CFTimeInterval delay = MAX(0, control.pressedAt + 0.05 - CACurrentMediaTime());
@@ -317,20 +336,30 @@ typedef NS_ENUM(NSInteger, SMSControlKind) {
         SMSGameCubeControl* control = [self.pointers objectForKey:touch];
         if (phase == UITouchPhaseBegan) {
             control = [self controlAt:point];
-            if (control && [self press:control]) { [self.pointers setObject:control forKey:touch]; [self move:control point:point]; }
-        } else if (phase == UITouchPhaseMoved && control) {
-            if (control.kind == SMSControlStick || control.kind == SMSControlDPad) [self move:control point:point];
-            else {
-                SMSGameCubeControl* next = [self controlAt:point];
-                if (next && next != control && (next.kind == SMSControlButton || next.kind == SMSControlTrigger)) {
-                    [self release:control];
-                    [self press:next];
-                    [self.pointers setObject:next forKey:touch];
-                }
+            if (control && [self press:control]) {
+                [self.pointers setObject:control forKey:touch];
+                if (control.kind == SMSControlButton || control.kind == SMSControlTrigger)
+                    [self.buttonTouches addObject:touch];
+                else
+                    [self move:control point:point];
             }
-        } else if (phase == UITouchPhaseEnded && control) {
+        } else if (phase == UITouchPhaseMoved) {
+            if (control && (control.kind == SMSControlStick || control.kind == SMSControlDPad)) {
+                [self move:control point:point];
+                continue;
+            }
+            // Only a finger that started on a digital button may slide to another.
+            if (![self.buttonTouches containsObject:touch]) continue;
+            SMSGameCubeControl* next = [self controlAt:point];
+            if (next && (next.kind == SMSControlStick || next.kind == SMSControlDPad)) next = nil;
+            if (control == next) continue;
+            if (control) [self release:control immediate:YES];
             [self.pointers removeObjectForKey:touch];
-            [self release:control];
+            if (next && [self press:next]) [self.pointers setObject:next forKey:touch];
+        } else if (phase == UITouchPhaseEnded || phase == UITouchPhaseCancelled) {
+            [self.buttonTouches removeObject:touch];
+            [self.pointers removeObjectForKey:touch];
+            if (control) [self release:control immediate:phase == UITouchPhaseCancelled];
         }
     }
 }
@@ -338,6 +367,7 @@ typedef NS_ENUM(NSInteger, SMSControlKind) {
 - (void)releaseAll
 {
     [self.pointers removeAllObjects];
+    [self.buttonTouches removeAllObjects];
     for (SMSGameCubeControl* control in self.controls) {
         control.holders = 0;
         control.generation++;
