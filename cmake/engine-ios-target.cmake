@@ -56,7 +56,7 @@ if(NOT EXISTS "${_sms_rvz_licenses}")
 endif()
 set_source_files_properties("${_sms_rvz_licenses}" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 target_sources(sms PRIVATE "${_sms_rvz_licenses}")
-target_link_libraries(sms PRIVATE SDL2::SDL2 "${SMS_IOS_MOLTENVK}" "${SMS_IOS_RVZ_LIBRARY}"
+target_link_libraries(sms PRIVATE SDL2::SDL2 "${SMS_IOS_MOLTENVK}" "${SMS_IOS_RVZ_LIBRARY}" "-lz"
   "-framework Metal" "-framework QuartzCore" "-framework IOSurface"
   "-framework IOKit" "-framework Foundation" "-framework UIKit" "-framework UniformTypeIdentifiers")
 if(CMAKE_OSX_SYSROOT MATCHES "[Ss]imulator")
