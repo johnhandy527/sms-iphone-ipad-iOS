@@ -1,5 +1,6 @@
 /build/
 /.cache/
+/rvz/target/
 /rom/
 *.ipa
 *.xcarchive

@@ -11,7 +11,13 @@ python3 tools/build_engine.py --reference ../sms-pc-port \
 ```
 
 This experimental target uses the pinned engine and submodules, a separate macOS LLVM pointer-pass plugin, SDL2 built for iOS Simulator, and statically linked MoltenVK.
-It requires Homebrew LLVM and Ninja in addition to the diagnostic host's prerequisites.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:c213b8bf10dee18c5fb2946b7a68fb57cf751fb101403f6040180a1ee8b46203 -->
+
+It requires Homebrew LLVM, Ninja, and Rust in addition to the diagnostic host's prerequisites. Install the Rust target `aarch64-apple-ios-sim` for the simulator or `aarch64-apple-ios` for a device with `rustup target add`. The RVZ converter uses the pinned dependencies in `rvz/Cargo.lock`.
+
+<!-- /coderabbit-ai-generated:v1 -->
 Supply an actual iOS Simulator MoltenVK archive, not a macOS-only or device-only framework. The verified runs used MoltenVK 1.2.9. `SMS_IOS_MOLTENVK` can supply the path instead of `--moltenvk`; otherwise the default is `.cache/MoltenVK.xcframework/ios-arm64_x86_64-simulator/libMoltenVK.a`. MoltenVK binaries are not included in this repository.
 The tool patches only the ignored `.cache/engine` checkout; it refuses unexpected tracked edits there and leaves the reference checkout untouched.
 The resulting app is `build/engine-simulator/SunshineGame.app`, with bundle identifier `dev.chasem.sunshine.game`.
@@ -41,7 +47,13 @@ The original signed build exited on Play because the desktop MEM1 address `0x100
 
 ## Game image and evidence
 
-Normal launches show the native launcher, not the game. Import your own uncompressed North American GMSE01 revision 0 ISO/GCM through Files, configure Settings, then choose Play. An existing valid image enables Play on subsequent launches; missing or structurally invalid images leave it disabled. No game data is bundled.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:1cc8112fd300fcb90db2dffc12228242d70759d9c221454f76dbd06ca6c1f454 -->
+
+Normal launches show the native launcher. Import your own North American GMSE01 revision 0 ISO, GCM, or RVZ through Files, configure Settings, then choose Play. RVZ images are converted locally to GCM during import; keep the app open and allow up to 1.46 GB of free space for the converted image, in addition to the source and any existing imported image. An existing valid image enables Play on subsequent launches; missing or structurally invalid images leave it disabled. No game data is bundled.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 Settings persist across process restarts and apply before the engine initializes:
 

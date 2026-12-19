@@ -86,7 +86,7 @@ class EngineBuildTests(unittest.TestCase):
         args = argparse.Namespace(build_dir=self.root / "build", llvm_bin=Path("/llvm/bin"),
                                   moltenvk=Path("/simulator/libMoltenVK.a"), game_main=Path("/GameMain.mm"),
                                   info_plist=Path("/GameInfo.plist.in"), cmake_arg=[])
-        command = list(map(str, MODULE.configure_command(args, self.cache, "/sdl", "/host/plugin.dylib", "/sim-sdk")))
+        command = list(map(str, MODULE.configure_command(args, self.cache, "/sdl", "/host/plugin.dylib", "/sim-sdk", "/rvz/libsunshine_rvz.a")))
         for language in ("C", "CXX", "OBJC", "OBJCXX"):
             self.assertIn(f"-DCMAKE_{language}_COMPILER_TARGET=arm64-apple-ios15.0-simulator", command)
         self.assertIn("-DCMAKE_OSX_SYSROOT=/sim-sdk", command)
@@ -111,7 +111,7 @@ class EngineBuildTests(unittest.TestCase):
 
     def test_device_compilers_have_explicit_target(self):
         args = MODULE.parse_args(["--platform", "device"])
-        command = list(map(str, MODULE.configure_command(args, self.cache, "/sdl", "/host/plugin.dylib", "/device-sdk")))
+        command = list(map(str, MODULE.configure_command(args, self.cache, "/sdl", "/host/plugin.dylib", "/device-sdk", "/rvz/libsunshine_rvz.a")))
         for language in ("C", "CXX", "OBJC", "OBJCXX"):
             self.assertIn(f"-DCMAKE_{language}_COMPILER_TARGET=arm64-apple-ios15.0", command)
         self.assertIn("-DCMAKE_OSX_SYSROOT=/device-sdk", command)
@@ -165,8 +165,12 @@ class EngineBuildTests(unittest.TestCase):
                         patch.object(MODULE, "prepare_engine"), \
                         patch.object(MODULE, "prepare_sdl", return_value=Path("/sdl")), \
                         patch.object(MODULE, "build_host_plugin", return_value=Path("/host/plugin.dylib")), \
+                        patch.object(MODULE.subprocess, "run") as cargo, \
                         patch.object(MODULE, "run", return_value="/sdk") as runner:
                     MODULE.main()
+                rust_target = "aarch64-apple-ios" if platform == "device" else "aarch64-apple-ios-sim"
+                self.assertEqual(cargo.call_args.args[0], ["cargo", "build", "--locked", "--release", "--target", rust_target])
+                self.assertEqual(cargo.call_args.kwargs["env"]["SDKROOT"], "/sdk")
                 runner.assert_any_call("xcrun", "--sdk", sdk_name, "--show-sdk-path", capture=True)
                 runner.assert_any_call("cmake", "--build", args.build_dir, "--target", "sms", "--parallel", args.jobs)
 

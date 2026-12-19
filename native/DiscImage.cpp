@@ -33,7 +33,7 @@ DiscImage inspectDiscImage(const std::string& path)
     std::array<unsigned char, 0x440> header{};
     stream.read(reinterpret_cast<char*>(header.data()), header.size());
     if (!stream || readBigEndian(header.data() + 0x1c) != 0xc2339f3d) {
-        throw std::runtime_error("Use an uncompressed GameCube ISO or GCM image; CISO/RVZ are not supported yet.");
+        throw std::runtime_error("This is not an uncompressed GameCube ISO or GCM image.");
     }
     if (std::memcmp(header.data(), "GMSE01", 6) != 0 || header[6] != 0 || header[7] != 0) {
         throw std::runtime_error("This build requires North American Sunshine GMSE01, disc 1, revision 0.");

@@ -24,7 +24,13 @@ The original UIKit/Metal diagnostic host still builds independently and provides
 - iPhone and iPad layouts, rotation, and foreground/background rendering control.
 - An indexed, textured Metal diagnostic using bundled, offline-compiled shaders, not a gameplay renderer.
 - Full-image GPU readback checks for clear, geometry, texture orientation, depth occlusion, alpha blending, scissor, viewport, and linear-to-sRGB output at four target sizes.
-- Files-based import of uncompressed GMSE01 revision 0 ISO/GCM images into the app's Documents/Game directory.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:76983047b1bf92e8e55dddedc09217adaa8f1ea5735211db52606c0a069cf4ae -->
+
+- Files-based import of GMSE01 revision 0 ISO, GCM, or RVZ images into the app's Documents/Game directory. RVZ is converted locally during import.
+
+<!-- /coderabbit-ai-generated:v1 -->
 - Header/bounds checks, background copying, and replacement that preserves an existing image if the new import fails before installation.
 - Connected-controller detection in the diagnostic host; the separate game target has UIKit touch controls and SDL controller support.
 - Non-destructive tests of the PC ARM64 engine's memory windows, with a JSON report in Documents.

@@ -119,7 +119,7 @@ def build_host_plugin(llvm, source, build, platform="simulator"):
     return plugin
 
 
-def configure_command(args, source, sdl, plugin, sdk):
+def configure_command(args, source, sdl, plugin, sdk, rvz_library):
     triple = "arm64-apple-ios15.0"
     if getattr(args, "platform", "simulator") == "simulator":
         triple += "-simulator"
@@ -136,6 +136,7 @@ def configure_command(args, source, sdl, plugin, sdk):
             "-DCMAKE_BUILD_TYPE=RelWithDebInfo", "-DCMAKE_POLICY_VERSION_MINIMUM=3.5",
             f"-DSMS_IOS_OVERLAY={ROOT / 'cmake/engine-ios.cmake'}",
             f"-DSMS_IOS_SDL_SOURCE={sdl}", f"-DSMS_IOS_MOLTENVK={args.moltenvk}",
+            f"-DSMS_IOS_RVZ_LIBRARY={rvz_library}",
             f"-DSMS_IOS_GAMEPTR_PLUGIN={plugin}", f"-DSMS_IOS_GAME_MAIN={args.game_main}",
             f"-DSMS_IOS_INFO_PLIST={args.info_plist}", *args.cmake_arg]
 
@@ -184,7 +185,16 @@ def main():
     plugin = build_host_plugin(args.llvm_bin, source, args.build_dir, args.platform)
     sdk_name = "iphoneos" if args.platform == "device" else "iphonesimulator"
     sdk = run("xcrun", "--sdk", sdk_name, "--show-sdk-path", capture=True)
-    run(*configure_command(args, source, sdl, plugin, sdk))
+    rust_target = "aarch64-apple-ios" if args.platform == "device" else "aarch64-apple-ios-sim"
+    rvz_target_dir = args.build_dir / "rvz"
+    rust_env = os.environ.copy()
+    rust_env.update(SDKROOT=sdk, IPHONEOS_DEPLOYMENT_TARGET="15.0", CARGO_TARGET_DIR=str(rvz_target_dir))
+    print("+ cargo build --locked --release --target", rust_target, flush=True)
+    subprocess.run(["cargo", "build", "--locked", "--release", "--target", rust_target],
+                   cwd=ROOT / "rvz", env=rust_env, check=True)
+    run("python3", ROOT / "tools/collect_rust_licenses.py", args.build_dir / "RVZ-LICENSES.txt")
+    rvz_library = rvz_target_dir / rust_target / "release/libsunshine_rvz.a"
+    run(*configure_command(args, source, sdl, plugin, sdk, rvz_library))
     if not args.configure_only:
         run("cmake", "--build", args.build_dir, "--target", *(args.target or ["sms"]), "--parallel", args.jobs)
 

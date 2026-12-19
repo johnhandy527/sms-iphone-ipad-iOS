@@ -4,8 +4,11 @@
 #import <QuartzCore/QuartzCore.h>
 #include "../native/DiscImage.h"
 #include "../native/MultiplayerSettings.h"
+#include "../native/Rvz.h"
 #include <algorithm>
 #include <cstdlib>
+#include <cstring>
+#include <fstream>
 
 static NSURL* DiscURL()
 {
@@ -304,7 +307,7 @@ void SMSApplyGameSettings(void)
         self.play.enabled = YES;
         self.play.alpha = 1;
     } catch (const std::exception&) {
-        self.status.text = @"Bring your own GMSE01 revision 0 ISO/GCM to begin. No game data is included.";
+        self.status.text = @"Bring your own GMSE01 revision 0 ISO, GCM, or RVZ to begin. No game data is included.";
         self.play.enabled = NO;
         self.play.alpha = 0.5;
     }
@@ -361,7 +364,9 @@ void SMSApplyGameSettings(void)
 }
 - (void)importImage
 {
-    UIDocumentPickerViewController* picker = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeData] asCopy:NO];
+    // Some Files providers report unknown extensions as public.item rather than public.data.
+    // Offer every file and validate the selected image before installing it.
+    UIDocumentPickerViewController* picker = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeItem] asCopy:NO];
     picker.delegate = self;
     picker.allowsMultipleSelection = NO;
     [self presentViewController:picker animated:YES completion:nil];
@@ -372,7 +377,7 @@ void SMSApplyGameSettings(void)
     if (!source || self.importing) return;
     self.importing = YES;
     self.play.enabled = self.importButton.enabled = self.settings.enabled = NO;
-    self.status.text = @"Validating and copying your game image… Keep the app open.";
+    self.status.text = @"Importing your game image… RVZ conversion may take a while. Keep the app open.";
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         BOOL scoped = [source startAccessingSecurityScopedResource];
         __block NSString* failure;
@@ -385,17 +390,33 @@ void SMSApplyGameSettings(void)
             [manager removeItemAtURL:temporary error:nil];
             NSError* error;
             try {
-                sms::inspectDiscImage(readable.fileSystemRepresentation);
                 BOOL installed = NO;
-                if ([manager createDirectoryAtURL:directory withIntermediateDirectories:YES attributes:nil error:&error]
-                    && [manager copyItemAtURL:readable toURL:temporary error:&error]) {
+                std::ifstream stream(readable.fileSystemRepresentation, std::ios::binary);
+                char magic[4] = {};
+                stream.read(magic, sizeof(magic));
+                const bool rvz = !memcmp(magic, "RVZ\x01", sizeof(magic))
+                    || [readable.pathExtension.lowercaseString isEqualToString:@"rvz"];
+                if (!rvz) sms::inspectDiscImage(readable.fileSystemRepresentation);
+                BOOL prepared = NO;
+                if ([manager createDirectoryAtURL:directory withIntermediateDirectories:YES attributes:nil error:&error]) {
+                    if (rvz) {
+                        char conversionError[512] = {};
+                        prepared = sms_convert_rvz(readable.fileSystemRepresentation, temporary.fileSystemRepresentation,
+                                                   conversionError, sizeof(conversionError));
+                        if (!prepared) failure = [NSString stringWithUTF8String:conversionError] ?: @"Could not convert this RVZ image.";
+                    } else {
+                        prepared = [manager copyItemAtURL:readable toURL:temporary error:&error];
+                    }
+                }
+                if (prepared) {
                     sms::inspectDiscImage(temporary.fileSystemRepresentation);
                     installed = [manager fileExistsAtPath:DiscURL().path]
                         ? [manager replaceItemAtURL:DiscURL() withItemAtURL:temporary backupItemName:nil options:0 resultingItemURL:nil error:&error]
                         : [manager moveItemAtURL:temporary toURL:DiscURL() error:&error];
                 }
-                if (!installed) failure = error.localizedDescription ?: @"Could not install this image.";
-                else [DiscURL() setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil];
+                if (!installed) {
+                    if (!failure) failure = error.localizedDescription ?: @"Could not install this image.";
+                } else [DiscURL() setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil];
             } catch (const std::exception& exception) {
                 failure = [NSString stringWithUTF8String:exception.what()];
             }

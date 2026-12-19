@@ -20,6 +20,13 @@
   <key>UIFileSharingEnabled</key><true/>
   <key>NSLocalNetworkUsageDescription</key><string>Connect with other players on your local network.</string>
   <key>LSSupportsOpeningDocumentsInPlace</key><true/>
+  <key>UTImportedTypeDeclarations</key>
+  <array><dict>
+    <key>UTTypeIdentifier</key><string>dev.chasem.sunshine.rvz</string>
+    <key>UTTypeDescription</key><string>RVZ GameCube disc image</string>
+    <key>UTTypeConformsTo</key><array><string>public.data</string></array>
+    <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>rvz</string></array></dict>
+  </dict></array>
   <key>UISupportedInterfaceOrientations</key>
   <array><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
   <key>UISupportedInterfaceOrientations~ipad</key>

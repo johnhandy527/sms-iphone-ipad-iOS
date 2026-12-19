@@ -47,7 +47,16 @@ set(_sms_volk_namespace "${CMAKE_BINARY_DIR}/sms_volk_namespace.h")
 file(CONFIGURE OUTPUT "${_sms_volk_namespace}" CONTENT "${_sms_volk_defines}" @ONLY)
 target_compile_options(sms_gx PRIVATE -include "${_sms_volk_namespace}")
 target_link_options(sms PRIVATE "LINKER:-export_dynamic")
-target_link_libraries(sms PRIVATE SDL2::SDL2 "${SMS_IOS_MOLTENVK}"
+if(NOT EXISTS "${SMS_IOS_RVZ_LIBRARY}")
+  message(FATAL_ERROR "Build the RVZ converter with tools/build_engine.py")
+endif()
+set(_sms_rvz_licenses "${CMAKE_BINARY_DIR}/RVZ-LICENSES.txt")
+if(NOT EXISTS "${_sms_rvz_licenses}")
+  message(FATAL_ERROR "The RVZ dependency license notices are missing")
+endif()
+set_source_files_properties("${_sms_rvz_licenses}" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+target_sources(sms PRIVATE "${_sms_rvz_licenses}")
+target_link_libraries(sms PRIVATE SDL2::SDL2 "${SMS_IOS_MOLTENVK}" "${SMS_IOS_RVZ_LIBRARY}"
   "-framework Metal" "-framework QuartzCore" "-framework IOSurface"
   "-framework IOKit" "-framework Foundation" "-framework UIKit" "-framework UniformTypeIdentifiers")
 if(CMAKE_OSX_SYSROOT MATCHES "[Ss]imulator")
