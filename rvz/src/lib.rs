@@ -72,13 +72,16 @@ mod tests {
     use nod::common::{Compression, Format};
     use nod::write::{DiscWriter, FormatOptions, ProcessOptions};
     use std::io::Write;
+    use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::{SystemTime, UNIX_EPOCH};
 
     struct Fixture(std::path::PathBuf);
     impl Fixture {
         fn new() -> Self {
+            static NEXT_ID: AtomicU64 = AtomicU64::new(0);
             let id = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
-            let path = std::env::temp_dir().join(format!("sunshine-rvz-{}-{id}", std::process::id()));
+            let sequence = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+            let path = std::env::temp_dir().join(format!("sunshine-rvz-{}-{id}-{sequence}", std::process::id()));
             fs::create_dir(&path).unwrap();
             Self(path)
         }
