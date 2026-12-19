@@ -1,0 +1,87 @@
+name: Verify RVZ picker on iOS simulator
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - coderabbit/port-super-mario-sunshine-ios/0ec61f28
+    paths:
+      - .github/workflows/rvz-picker.yml
+      - ios/GameLauncher.mm
+      - ios/GameInfo.plist.in
+      - rvz/**
+      - tests/ui/GameUITests.m
+      - tools/build_engine.py
+      - cmake/engine-ios-target.cmake
+
+permissions:
+  contents: read
+
+jobs:
+  picker:
+    runs-on: macos-26
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Prepare tools and simulator library
+        run: |
+          if ! brew list --versions llvm@20 >/dev/null; then
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install llvm@20
+          fi
+          echo "SMS_LLVM_BIN=$(brew --prefix llvm@20)/bin" >> "$GITHUB_ENV"
+          rustup update stable --no-self-update
+          rustup target add aarch64-apple-ios-sim --toolchain stable
+          curl --fail --location --retry 3 --silent --show-error -o "$RUNNER_TEMP/MoltenVK-all.tar" https://github.com/KhronosGroup/MoltenVK/releases/download/v1.2.9/MoltenVK-all.tar
+          echo '3430941f9f5c4526da9a2c8527d57897fff7f7352740584bcec6a7f7a4504f50  '"$RUNNER_TEMP/MoltenVK-all.tar" | shasum -a 256 -c
+          mkdir -p "$RUNNER_TEMP/moltenvk"
+          tar -xf "$RUNNER_TEMP/MoltenVK-all.tar" -C "$RUNNER_TEMP/moltenvk"
+      - name: Prepare pinned engine
+        run: |
+          git clone --filter=blob:none --no-checkout https://github.com/chasem-dev/sms-pc-port.git "$RUNNER_TEMP/sms-pc-port"
+          git -C "$RUNNER_TEMP/sms-pc-port" checkout --detach "$(python3 -c 'import json; print(json.load(open("engine.lock.json"))["commit"])')"
+          git -C "$RUNNER_TEMP/sms-pc-port" submodule update --init --recursive
+      - name: Build simulator game
+        run: |
+          python3 tools/build_engine.py --platform simulator --jobs 3 \
+            --reference "$RUNNER_TEMP/sms-pc-port" \
+            --llvm-bin "$SMS_LLVM_BIN" \
+            --moltenvk "$RUNNER_TEMP/moltenvk/MoltenVK/MoltenVK/static/MoltenVK.xcframework/ios-arm64_x86_64-simulator/libMoltenVK.a"
+      - name: Seed synthetic images and test the picker
+        run: |
+          xcrun simctl list devices available --json > "$RUNNER_TEMP/devices.json"
+          device="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(next(x["udid"] for k,v in d["devices"].items() if "iOS" in k for x in v if x["name"].startswith("iPhone") and x["isAvailable"]))' "$RUNNER_TEMP/devices.json")"
+          xcrun simctl boot "$device" || true
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl install "$device" build/engine-simulator/SunshineGame.app
+          container="$(xcrun simctl get_app_container "$device" dev.chasem.sunshine.game data)"
+          mkdir -p "$container/Documents/Game"
+          python3 - "$container/Documents" <<'PY'
+          import pathlib, struct, sys
+          documents = pathlib.Path(sys.argv[1])
+          image = bytearray(0x800)
+          image[:8] = b'GMSE01\0\0'
+          image[0x1c:0x20] = b'\xc2\x33\x9f\x3d'
+          struct.pack_into('>III', image, 0x420, 0x440, 0x600, 12)
+          struct.pack_into('>III', image, 0x600, 0x01000000, 0, 1)
+          (documents / 'Game/disc.gcm').write_bytes(image)
+          (documents / 'picker-fixture.rvz').write_bytes(b'RVZ\x01damaged synthetic fixture')
+          PY
+          xcrun simctl launch "$device" dev.chasem.sunshine.game
+          xcodebuild -project tests/ui/GameUITests.xcodeproj -scheme GameUITests \
+            -destination "platform=iOS Simulator,id=$device" \
+            -only-testing:GameUITests/GameUITests/testLauncherCanSelectRvz \
+            -resultBundlePath "$RUNNER_TEMP/picker-test.xcresult" test
+          python3 - "$container/Documents" <<'PY'
+          import pathlib, sys
+          documents = pathlib.Path(sys.argv[1])
+          assert (documents / 'Game/disc.gcm').read_bytes()[:8] == b'GMSE01\0\0'
+          assert not (documents / 'Game/.import-disc.gcm').exists()
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: failure()
+        with:
+          name: rvz-picker-test-result
+          path: ${{ runner.temp }}/picker-test.xcresult
+          if-no-files-found: ignore

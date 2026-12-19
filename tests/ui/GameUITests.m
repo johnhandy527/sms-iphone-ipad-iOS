@@ -111,6 +111,37 @@
     XCTAssertFalse(play.enabled);
 }
 
+// The simulator setup seeds a damaged RVZ in the app's shared Documents folder
+// and an existing synthetic disc. This checks selection and failed-import safety.
+- (void)testLauncherCanSelectRvz
+{
+    self.continueAfterFailure = NO;
+    XCUIApplication* game = [[XCUIApplication alloc] initWithBundleIdentifier:@"dev.chasem.sunshine.game"];
+    [game activate];
+    XCUIElement* play = game.buttons[@"launcher.play"];
+    XCTAssertTrue([play waitForExistenceWithTimeout:30]);
+    XCTAssertTrue(play.enabled);
+    [game.buttons[@"launcher.import"] tap];
+    XCUIElement* browse = game.buttons[@"Browse"];
+    if ([browse waitForExistenceWithTimeout:3]) [browse tap];
+    XCUIElement* device = [[game descendantsMatchingType:XCUIElementTypeAny] matchingIdentifier:@"On My iPhone"].firstMatch;
+    XCTAssertTrue([device waitForExistenceWithTimeout:15], @"%@", game.debugDescription);
+    [device tap];
+    XCUIElement* folder = [[game descendantsMatchingType:XCUIElementTypeAny] matchingIdentifier:@"Sunshine Game"].firstMatch;
+    XCTAssertTrue([folder waitForExistenceWithTimeout:10], @"%@", game.debugDescription);
+    [folder tap];
+    XCUIElement* image = [[game descendantsMatchingType:XCUIElementTypeAny] matchingIdentifier:@"picker-fixture.rvz"].firstMatch;
+    if (![image waitForExistenceWithTimeout:10]) {
+        image = [[game descendantsMatchingType:XCUIElementTypeAny] matchingIdentifier:@"picker-fixture"].firstMatch;
+    }
+    XCTAssertTrue([image waitForExistenceWithTimeout:5], @"%@", game.debugDescription);
+    XCTAssertTrue(image.enabled);
+    [image tap];
+    XCTAssertTrue([game.alerts[@"Import failed"] waitForExistenceWithTimeout:30], @"%@", game.debugDescription);
+    [game.alerts[@"Import failed"].buttons[@"OK"] tap];
+    XCTAssertTrue(play.enabled);
+}
+
 - (void)testNativeTouchControls
 {
     self.continueAfterFailure = NO;
